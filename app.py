@@ -12,6 +12,8 @@ import gzip
 import hashlib
 import io
 import json
+import logging
+from logging.handlers import RotatingFileHandler
 import re
 import shutil
 import socket
@@ -59,6 +61,9 @@ GPON_FILE = os.path.join(DATA_DIR, 'gpon_state.json')
 STATE_BACKUP_KEEP = 10
 TRASH_KEEP = 500
 TRASH_TTL_DAYS = 30
+APP_VERSION = '1.0.0'
+SCHEMA_VERSION = 1
+LOG_FILE = os.path.join(DATA_DIR, 'app.log')
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -402,6 +407,7 @@ class RoutesStore:
             # глубокая копия: json.dump идёт уже без лока, а маршруты
             # может править параллельный запрос
             return {
+                'schemaVersion': SCHEMA_VERSION,
                 'next_id': self._next_id,
                 'customFolders': sorted(self.custom_folders),
                 'routes': copy.deepcopy(list(self.routes.values())),
@@ -424,6 +430,14 @@ class RoutesStore:
             return
 
         with self._lock:
+            version = payload.get('schemaVersion', 0)
+            try:
+                version = int(version)
+            except (TypeError, ValueError):
+                version = 0
+            if version > SCHEMA_VERSION:
+                print(f'state: схема {version} новее поддерживаемой '
+                      f'{SCHEMA_VERSION}; загружаю как есть')
             self.routes.clear()
             for r in payload.get('routes', []):
                 try:
@@ -1052,19 +1066,59 @@ def _tree_route_relative_path(r: dict) -> str:
     return os.path.join(*parts)
 
 
+def _route_hue(name: str) -> int:
+    """Тот же оттенок, что и в интерфейсе: hash*31, abs % 360."""
+    h = 0
+    for ch in name or '':
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    if h >= 0x80000000:
+        h -= 0x100000000
+    return abs(h) % 360
+
+
+def _hsl_to_kml(hue: int, saturation: float = 0.70, lightness: float = 0.45) -> str:
+    c = (1 - abs(2 * lightness - 1)) * saturation
+    x = c * (1 - abs((hue / 60.0) % 2 - 1))
+    m = lightness - c / 2
+    if hue < 60:
+        r, g, b = c, x, 0
+    elif hue < 120:
+        r, g, b = x, c, 0
+    elif hue < 180:
+        r, g, b = 0, c, x
+    elif hue < 240:
+        r, g, b = 0, x, c
+    elif hue < 300:
+        r, g, b = x, 0, c
+    else:
+        r, g, b = c, 0, x
+    r, g, b = (int(round((v + m) * 255)) for v in (r, g, b))
+    return f'ff{b:02x}{g:02x}{r:02x}'
+
+
+def _route_kml_color(name: str) -> str:
+    """Цвет линии в формате KML (aabbggrr)."""
+    return _hsl_to_kml(_route_hue(name))
+
+
 def _write_route_kmz_to_file(r: dict, path: str):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     kml = simplekml.Kml()
     segments = r.get('segments') or []
     name = r.get('name') or ''
+    color = _route_kml_color(name)
     if len(segments) <= 1:
         ls = kml.newlinestring(name=name)
         ls.coords = [(p[1], p[0]) for p in (segments[0] if segments else [])]
+        ls.style.linestyle.color = color
+        ls.style.linestyle.width = 3
     else:
         mg = kml.newmultigeometry(name=name)
         for seg in segments:
             ls = mg.newlinestring()
             ls.coords = [(p[1], p[0]) for p in seg]
+            ls.style.linestyle.color = color
+            ls.style.linestyle.width = 3
     kml.savekmz(path)
 
 
@@ -1073,6 +1127,17 @@ def _write_route_kmz_to_file(r: dict, path: str):
 @app.route('/')
 def index():
     return render_template('index.html')
+
+
+@app.route('/version')
+def version_route():
+    return jsonify({
+        'name': 'VOLS — KMZ + GPON Viewer',
+        'version': APP_VERSION,
+        'schema': SCHEMA_VERSION,
+        'python': sys.version.split()[0],
+        'frozen': bool(getattr(sys, 'frozen', False)),
+    })
 
 
 def _route_signature(name: str, segments) -> str:
@@ -1648,14 +1713,19 @@ def export():
         else:
             container = kml
         segments = r.get('segments') or []
+        color = _route_kml_color(r.get('name') or '')
         if len(segments) == 1:
             ls = container.newlinestring(name=r['name'])
             ls.coords = [(p[1], p[0]) for p in segments[0]]
+            ls.style.linestyle.color = color
+            ls.style.linestyle.width = 3
         elif segments:
             mg = container.newmultigeometry(name=r['name'])
             for seg in segments:
                 ls = mg.newlinestring()
                 ls.coords = [(p[1], p[0]) for p in seg]
+                ls.style.linestyle.color = color
+                ls.style.linestyle.width = 3
 
     closures = _routes.closures_list()
     if closures:
@@ -1663,6 +1733,7 @@ def export():
         for c in closures:
             pt = cfol.newpoint(name=c['name'])
             pt.coords = [(c['lng'], c['lat'])]
+            pt.style.iconstyle.color = _route_kml_color(c['name'])
 
     buf = io.BytesIO()
     kml.savekmz(buf)
@@ -2009,6 +2080,12 @@ def _validate_routes_state(payload: dict):
                 return f'routes[{i}].{key} must be a string'
         if r.get('branch') is not None and not isinstance(r['branch'], str):
             return f'routes[{i}].branch must be a string or null'
+
+    schema = payload.get('schemaVersion', SCHEMA_VERSION)
+    if not isinstance(schema, int) or isinstance(schema, bool):
+        return 'schemaVersion must be an integer'
+    if schema > SCHEMA_VERSION:
+        return f'unsupported schemaVersion {schema}'
 
     folders = payload.get('customFolders', [])
     if not isinstance(folders, list) or any(not isinstance(x, str) for x in folders):
@@ -2393,6 +2470,27 @@ def maps_tile_route(name, z, x, y):
 
 # ============================ Запуск сервера ============================
 
+def _setup_logging():
+    """Пишет логи приложения и waitress в data/app.log с ротацией."""
+    formatter = logging.Formatter(
+        '%(asctime)s %(levelname)s %(name)s: %(message)s')
+    try:
+        handler = RotatingFileHandler(
+            LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding='utf-8')
+        handler.setFormatter(formatter)
+    except OSError as exc:
+        print('log: не удалось открыть файл лога:', exc)
+        return
+
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    if not any(isinstance(h, RotatingFileHandler) for h in root.handlers):
+        root.addHandler(handler)
+    app.logger.setLevel(logging.INFO)
+    if not any(isinstance(h, RotatingFileHandler) for h in app.logger.handlers):
+        app.logger.addHandler(handler)
+    logging.getLogger('waitress').setLevel(logging.INFO)
+
 def _port_is_busy(host: str, port: int) -> bool:
     """Проверяет, можно ли занять порт (без реального запуска сервера)."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -2449,6 +2547,21 @@ def _console_ask(prompt: str, default: str = 'n') -> str:
     return answer or default
 
 
+def _serve_app(host: str, port: int, debug: bool) -> None:
+    """Запускает HTTP-сервер: waitress в обычном режиме, Flask в отладке."""
+    if debug:
+        app.run(debug=True, host=host, port=port)
+        return
+    try:
+        from waitress import serve
+    except ImportError:
+        print('[ВНИМАНИЕ] waitress не установлен — используется dev-сервер.')
+        app.run(debug=False, host=host, port=port)
+        return
+    print('Сервер: waitress')
+    serve(app, host=host, port=port, threads=8)
+
+
 def _start_server(debug: bool) -> None:
     """Запускает Flask на 5000 или предлагает свободный порт."""
     host = '127.0.0.1'
@@ -2487,7 +2600,9 @@ def _start_server(debug: bool) -> None:
 
     print(f'Откройте в браузере: http://{host}:{port}')
     try:
-        app.run(debug=debug, host=host, port=port)
+        _serve_app(host, port, debug)
+    except KeyboardInterrupt:
+        print('Остановлено.')
     except OSError as exc:
         print()
         print(f'[ОШИБКА] Не удалось запустить сервер: {exc}')
@@ -2500,6 +2615,8 @@ _routes.load()
 _gpon.load()
 
 if __name__ == '__main__':
+    _setup_logging()
+
     # Подчищаем каталоги распаковки от прошлых запусков/падений.
     _cleanup_stale_mei()
 

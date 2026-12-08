@@ -99,8 +99,10 @@ def run_start(answer='n', looks_ours=False, busy=True):
         with mock.patch.object(server, '_looks_like_vols', return_value=looks_ours), \
              mock.patch.object(server, '_console_ask', return_value=answer), \
              mock.patch.object(server, '_console_pause'), \
-             mock.patch.object(server.app, 'run',
-                               side_effect=lambda **kw: calls.append(kw)):
+             mock.patch.object(server, '_serve_app',
+                               side_effect=lambda host, port, debug: calls.append({
+                                   'host': host, 'port': port, 'debug': debug,
+                               })):
             server._start_server(False)
     finally:
         if holder:

@@ -271,6 +271,7 @@ const G = {
   searchHighlightLayer: null,
   searchQuery: '',
   branchFilter: '',
+  nogeoLimit: 200,
   geoFiles: [],
   vgFile: '',
   editMode: null,
@@ -2887,7 +2888,8 @@ function gponRebuildNogeoList(){
     return;
   }
 
-  const shown = noGeo.slice(0, 200);
+  const limit = G.nogeoLimit || 200;
+  const shown = noGeo.slice(0, limit);
   const frag = document.createDocumentFragment();
   for (const o of shown){
     const row = document.createElement('div');
@@ -2898,10 +2900,16 @@ function gponRebuildNogeoList(){
     row.querySelector('button').onclick = () => gponStartSetCoord(o.id);
     frag.appendChild(row);
   }
-  if (noGeo.length > 200){
+  if (noGeo.length > limit){
     const more = document.createElement('div');
     more.className = 'gpon-nogeo-item';
-    more.innerHTML = `<span class="addr" style="color:var(--muted)">… и ещё ${noGeo.length - 200}</span>`;
+    const left = noGeo.length - limit;
+    more.innerHTML = `<span class="addr" style="color:var(--muted)">… и ещё ${left}</span>`
+      + `<button data-nogeo-more="1">Ещё ${Math.min(200, left)}</button>`;
+    more.querySelector('button').onclick = () => {
+      G.nogeoLimit = limit + 200;
+      gponRebuildNogeoList();
+    };
     frag.appendChild(more);
   }
   el.replaceChildren(frag);
@@ -4613,6 +4621,17 @@ async function moveClosuresToFolder(){
   toast(`Перенесено муфт: ${data.moved}`, 'success');
 }
 
+async function loadVersion(){
+  try {
+    const data = await (await fetch('/version')).json();
+    const el = $('appVersion');
+    if (el){
+      el.textContent = 'v' + data.version;
+      el.title = `Схема данных: ${data.schema} · Python ${data.python}`;
+    }
+  } catch (_){}
+}
+
 (async function init(){
   // восстанавливаем видимость меток ДО того, как загрузятся данные
   const savedVis = localStorage.getItem('gpon-markers-visible');
@@ -4624,6 +4643,7 @@ async function moveClosuresToFolder(){
   await mapsLoad();
   await gponLoadState();
   setMode('kmz');
+  loadVersion();
   setCompact(localStorage.getItem('ui-compact') === '1');
   setSideTab(localStorage.getItem('side-tab') || 'routes');
   $('s-found').textContent = '—';
