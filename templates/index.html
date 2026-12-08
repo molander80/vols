@@ -376,6 +376,21 @@ button,input,select{font:inherit;color:inherit}
 .info-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;
   vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
 
+/* Индикатор загрузки файлов */
+.upload-progress{position:fixed;right:18px;bottom:18px;z-index:3500;
+  width:min(360px,calc(100vw - 36px));background:var(--panel);
+  border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);
+  padding:10px 12px}
+.up-head{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:6px}
+.up-head span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up-head button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px}
+.up-head button:hover{color:#ef4444}
+.up-bar{height:8px;background:var(--panel-2);border-radius:6px;overflow:hidden}
+#upFill{height:100%;width:0;background:var(--accent);transition:width .15s linear}
+.up-meta{display:flex;justify-content:space-between;gap:8px;font-size:11px;
+  color:var(--muted);margin-top:5px}
+#upNote{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+
 .hidden{display:none!important}
 
 @media (max-width:860px){
@@ -509,6 +524,18 @@ button,input,select{font:inherit;color:inherit}
       <div id="map"></div>
       <div id="editHint" class="hidden"></div>
       <div id="mapMenu" class="map-menu hidden"></div>
+
+      <div id="uploadProgress" class="upload-progress hidden">
+        <div class="up-head">
+          <span id="upLabel">Загрузка…</span>
+          <button id="upCancel" type="button" title="Отменить загрузку">✕</button>
+        </div>
+        <div class="up-bar"><div id="upFill"></div></div>
+        <div class="up-meta">
+          <span id="upPercent">0%</span>
+          <span id="upNote"></span>
+        </div>
+      </div>
 
       <div id="infoModal" class="modal hidden">
         <div class="modal-card">

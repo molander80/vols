@@ -192,17 +192,20 @@ $('mapFileInput').onchange = async () => {
   const fd = new FormData();
   fd.append('file', file);
 
-  let res;
+  let result;
   try {
-    res = await fetch('/maps', { method: 'POST', body: fd });
+    result = await uploadWithProgress('/maps', fd, {
+      label: `Загрузка карты: ${file.name}`,
+      note: `Размер ${fmtBytes(file.size)} · проверка MBTiles`,
+    });
   } catch (e){
-    alert('Не удалось загрузить карту: ' + e.message);
+    if (!e.aborted) alert('Не удалось загрузить карту: ' + e.message);
     return;
   }
-  const data = await res.json().catch(() => ({}));
   $('mapFileInput').value = '';
-  if (!res.ok){
-    alert('Не удалось загрузить карту: ' + (data.error || res.status));
+  const data = result.data || {};
+  if (!result.ok){
+    alert('Не удалось загрузить карту: ' + (data.error || result.status));
     return;
   }
   await mapsLoad();
@@ -947,17 +950,21 @@ async function kmzUpload(files){
     fd.append('paths[]', f.webkitRelativePath || f.name);
   }
 
-  let res, data = {};
+  let result;
   try {
-    res = await fetch('/upload', { method: 'POST', body: fd });
-    data = await res.json().catch(() => ({}));
+    result = await uploadWithProgress('/upload', fd, {
+      label: `Загрузка KMZ: ${files.length} файл(ов)`,
+      note: 'После передачи сервер разбирает файлы',
+    });
   } catch (e){
-    alert('Не удалось загрузить: ' + e.message);
+    if (!e.aborted) alert('Не удалось загрузить: ' + e.message);
     return;
   }
+
+  const data = result.data || {};
   await kmzLoadRoutes();
-  if (!res.ok){
-    alert('Не удалось загрузить: ' + (data.error || res.status));
+  if (!result.ok){
+    alert('Не удалось загрузить: ' + (data.error || result.status));
     return;
   }
 
@@ -4102,6 +4109,88 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   kmzFitAllVisible();
 });
+/* ==========================================================================
+   ЗАГРУЗКА ФАЙЛОВ — прогресс и отмена
+   ========================================================================== */
+let __uploadXhr = null;
+
+function uploadPercent(loaded, total){
+  if (!total) return 0;
+  return Math.max(0, Math.min(100, Math.round((loaded / total) * 100)));
+}
+
+function fmtBytes(bytes){
+  const n = Number(bytes) || 0;
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + ' ГБ';
+  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1) + ' МБ';
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' КБ';
+  return n + ' Б';
+}
+
+function uploadProgressShow(label, note){
+  const el = $('uploadProgress');
+  if (!el) return;
+  el.classList.remove('hidden');
+  $('upLabel').textContent = label || 'Загрузка файла';
+  $('upNote').textContent = note || '';
+  $('upPercent').textContent = '0%';
+  $('upFill').style.width = '0%';
+}
+
+function uploadProgressSet(loaded, total){
+  const pct = uploadPercent(loaded, total);
+  $('upPercent').textContent = total
+    ? `${pct}% · ${fmtBytes(loaded)} / ${fmtBytes(total)}`
+    : '…';
+  $('upFill').style.width = pct + '%';
+}
+
+function uploadProgressHide(delay = 700){
+  const el = $('uploadProgress');
+  if (!el) return;
+  setTimeout(() => el.classList.add('hidden'), delay);
+}
+
+function uploadWithProgress(url, formData, opts = {}){
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    __uploadXhr = xhr;
+    xhr.open('POST', url);
+    uploadProgressShow(opts.label, opts.note);
+
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) uploadProgressSet(e.loaded, e.total);
+    };
+    xhr.onload = () => {
+      __uploadXhr = null;
+      uploadProgressHide();
+      let data = {};
+      try { data = JSON.parse(xhr.responseText || '{}'); } catch (_){}
+      resolve({
+        ok: xhr.status >= 200 && xhr.status < 300,
+        status: xhr.status,
+        data,
+      });
+    };
+    xhr.onerror = () => {
+      __uploadXhr = null;
+      uploadProgressHide();
+      reject(new Error('ошибка сети'));
+    };
+    xhr.onabort = () => {
+      __uploadXhr = null;
+      uploadProgressHide(0);
+      const err = new Error('загрузка отменена');
+      err.aborted = true;
+      reject(err);
+    };
+    xhr.send(formData);
+  });
+}
+
+$('upCancel').onclick = () => {
+  if (__uploadXhr) __uploadXhr.abort();
+};
 /* ==========================================================================
    UI — меню редактирования, сворачивание панели, вкладки
    ========================================================================== */
