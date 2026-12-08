@@ -11,8 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const srcPath = path.join(__dirname, '..', 'static', 'app.js');
-const html = fs.readFileSync(srcPath, 'utf8');
+const { readAllJs } = require('./js_sources');
+const html = readAllJs();
 
 // Извлекаем тело функции gponStatusKey (от 'function gponStatusKey' до парной '}')
 const marker = 'function gponStatusKey(';

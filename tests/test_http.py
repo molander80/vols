@@ -75,11 +75,18 @@ check('экономия не меньше 5x', len(r.data) * 5 < len(raw),
 
 print('6) app.js вынесен из шаблона и статика кэшируется')
 r = client.get('/static/app.js')
-check('/static/app.js отдаётся', r.status_code == 200 and len(r.data) > 50_000,
+check('/static/app.js отдаётся', r.status_code == 200 and len(r.data) > 500,
       f'{r.status_code}, {len(r.data)} байт')
 check('app.js с no-cache', r.headers.get('Cache-Control') == 'no-cache',
       r.headers.get('Cache-Control'))
 check('HTML ссылается на /static/app.js', '/static/app.js' in html)
+r = client.get('/static/js/02-kmz-tree.js')
+check('модуль дерева отдаётся', r.status_code == 200 and len(r.data) > 10_000,
+      f'{r.status_code}, {len(r.data)} байт')
+check('модуль с no-cache', r.headers.get('Cache-Control') == 'no-cache',
+      r.headers.get('Cache-Control'))
+check('HTML подключает модули',
+      '/static/js/01-core.js' in html and '/static/js/07-ui-events.js' in html)
 r = client.get('/static/leaflet/leaflet.js')
 check('вендорная статика в кэше', 'max-age=2592000' in (r.headers.get('Cache-Control') or ''),
       r.headers.get('Cache-Control'))

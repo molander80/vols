@@ -10,8 +10,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const srcPath = path.join(__dirname, '..', 'static', 'app.js');
-const src = fs.readFileSync(srcPath, 'utf8');
+const { readAllJs } = require('./js_sources');
+const src = readAllJs();
 
 let failed = 0;
 let checks = 0;

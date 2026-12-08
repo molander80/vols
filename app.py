@@ -149,7 +149,7 @@ def _static_cache_headers(resp):
     path = request.path
     if not path.startswith('/static/'):
         return resp
-    if path == '/static/app.js':
+    if path == '/static/app.js' or path.startswith('/static/js/'):
         resp.headers['Cache-Control'] = 'no-cache'
     else:
         resp.headers['Cache-Control'] = 'public, max-age=2592000'
