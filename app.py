@@ -6,7 +6,10 @@ KMZ + GPON Viewer — Flask-сервер.
 """
 import atexit
 import copy
+from datetime import datetime
+import glob
 import gzip
+import hashlib
 import io
 import json
 import re
@@ -50,6 +53,7 @@ DATA_DIR = os.path.join(BASE_DIR, 'data')
 MAPS_DIR = os.path.join(BASE_DIR, 'maps')
 STATE_FILE = os.path.join(DATA_DIR, 'state.json')
 GPON_FILE = os.path.join(DATA_DIR, 'gpon_state.json')
+STATE_BACKUP_KEEP = 10
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -1486,6 +1490,68 @@ def _atomic_write_json(path: str, payload: dict):
     os.replace(tmp, path)
 
 
+def _state_backup(reason: str = 'startup'):
+    """Снимок state.json в data/backups с ротацией (не более 10 копий).
+
+    Копия не создаётся, если файла состояния ещё нет или он побайтно совпадает
+    с самой свежей копией. Возвращает путь новой копии или None.
+    """
+    try:
+        with open(STATE_FILE, 'rb') as f:
+            data = f.read()
+    except OSError:
+        return None
+    if not data.strip():
+        return None
+
+    # Папка бэкапов — рядом с самим файлом состояния. Так тесты с временным
+    # STATE_FILE не пишут в рабочий data/backups, а перенос data/ сохраняет
+    # и копии.
+    backup_dir = os.path.join(os.path.dirname(os.path.abspath(STATE_FILE)), 'backups')
+    try:
+        os.makedirs(backup_dir, exist_ok=True)
+    except OSError as e:
+        print('backup: cannot create dir:', e)
+        return None
+
+    digest = hashlib.sha256(data).hexdigest()
+    existing = sorted(glob.glob(os.path.join(backup_dir, 'state-*.json')))
+    if existing:
+        try:
+            with open(existing[-1], 'rb') as f:
+                if hashlib.sha256(f.read()).hexdigest() == digest:
+                    return None
+        except OSError:
+            pass
+
+    # Микросекунды + сквозной номер: имена монотонны, и после ротации
+    # освободившееся имя не переиспользуется (иначе новая копия сразу
+    # считалась бы самой старой и удалялась).
+    stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    seq = 1
+    path = os.path.join(backup_dir, f'state-{stamp}-{seq:03d}.json')
+    while os.path.exists(path):
+        seq += 1
+        path = os.path.join(backup_dir, f'state-{stamp}-{seq:03d}.json')
+
+    try:
+        with open(path, 'wb') as f:
+            f.write(data)
+    except OSError as e:
+        print('backup: write failed:', e)
+        return None
+
+    existing = sorted(glob.glob(os.path.join(backup_dir, 'state-*.json')))
+    for old in existing[:-STATE_BACKUP_KEEP]:
+        try:
+            os.remove(old)
+        except OSError as e:
+            print('backup: rotate failed:', e)
+
+    print(f'backup: {reason} -> {os.path.basename(path)}')
+    return path
+
+
 def _replace_state_file(path: str, payload: dict, cancel_pending, reload_fn):
     """
     Заменяет файл состояния с бэкапом и откатом.
@@ -1626,6 +1692,8 @@ def state_import():
     if problem:
         return jsonify({'error': problem}), 400
 
+    # страховка: перед импортом сохраняем текущее состояние отдельной копией
+    _state_backup('import')
     error = _replace_state_file(STATE_FILE, payload, _routes.saver.cancel, _routes.load)
     if error:
         return error
@@ -1922,6 +1990,10 @@ _routes.load()
 _gpon.load()
 
 if __name__ == '__main__':
+    # Снимок состояния на старте: если следующая сессия что-то испортит,
+    # будет к чему вернуться (в data/backups хранятся 10 последних копий).
+    _state_backup('startup')
+
     # В сборке PyInstaller отладчик и reloader только вредят: reloader
     # запускает второй процесс с другим _MEIPASS, а Werkzeug-отладчик
     # открывает интерактивное выполнение кода на локальном порту.

@@ -295,19 +295,28 @@ start.bat</code></pre>
 <tbody>
 <tr><td><code>data\state.json</code></td><td>маршруты, папки, муфты, счётчики</td></tr>
 <tr><td><code>data\gpon_state.json</code></td><td>geo-координаты и ONU</td></tr>
+<tr><td><code>data\backups\</code></td><td>автоматические снимки <code>state.json</code> (10 последних)</td></tr>
 <tr><td><code>uploads\</code></td><td>загруженные KMZ, временные файлы</td></tr>
 <tr><td><code>maps\</code></td><td>офлайн-карты <code>.mbtiles</code></td></tr>
 </tbody></table>
 <p>Запись на диск отложенная (~0,8 с после изменения).</p>
-<h3>12.2. Резервная копия</h3>
+<h3>12.2. Автоматические резервные копии</h3>
+<p>Программа сама сохраняет снимок <code>state.json</code>:</p>
+<ul><li>при каждом запуске;</li><li>перед импортом состояния (<code>/state/import</code>).</li></ul>
+<p>Копии лежат в <code>data\backups\</code> с именами вида <code>state-20261208-113008-242368-001.json</code> (дата, время с микросекундами, номер). Хранятся <strong>10 последних</strong> копий, более старые удаляются автоматически. Если состояние не изменилось с момента последнего снимка, дубликат не создаётся (сравнение по SHA-256).</p>
+<p>Бэкап делается только для <code>state.json</code>. <code>gpon_state.json</code>, карты <code>maps\</code> и <code>uploads\</code> в автоматические копии не входят — для них используйте полную резервную копию (п. 12.3).</p>
+<h3>12.3. Полная резервная копия</h3>
 <ol><li>Закройте программу (обязательно).</li><li>Скопируйте папки <code>data</code>, <code>maps</code>, <code>uploads</code> в отдельное место, например:</li></ol>
 <pre><code>   Copy-Item data, maps, uploads &quot;D:\backup_vols_$(Get-Date -Format yyyyMMdd)&quot; -Recurse</code></pre>
 <p>Копировать при работающей программе не рекомендуется: файл может быть записан в момент копирования.</p>
-<h3>12.3. Восстановление</h3>
+<h3>12.4. Восстановление</h3>
 <ol><li>Закройте программу.</li><li>Верните папки/файлы на место:</li></ol>
 <pre><code>   Copy-Item &quot;D:\backup_vols_20261203\data\*&quot; .\data\ -Recurse -Force</code></pre>
 <ol><li>Запустите программу.</li></ol>
-<h3>12.4. Импорт/экспорт состояния</h3>
+<p>Восстановление только состояния из автоматической копии:</p>
+<pre><code># при закрытой программе
+Copy-Item &quot;data\backups\state-20261208-113008-242368-001.json&quot; &quot;data\state.json&quot; -Force</code></pre>
+<h3>12.5. Импорт/экспорт состояния</h3>
 <p>Служебные эндпоинты <code>/state/export</code>, <code>/state/import</code>, <code>/gpon/state/export</code>, <code>/gpon/state/import</code> позволяют выгрузить и загрузить состояние целиком (используются для переноса и отладки).</p>
 <hr>
 <h2>13. Горячие клавиши</h2>
