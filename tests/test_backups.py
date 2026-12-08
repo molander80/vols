@@ -4,6 +4,7 @@
     python tests/test_backups.py
 """
 
+import atexit
 import glob
 import io
 import json
@@ -40,6 +41,7 @@ def write_state(path, marker):
 
 print('1) снимок при старте')
 TMP = tempfile.mkdtemp(prefix='vols-backup-')
+atexit.register(shutil.rmtree, TMP, True)
 server.STATE_FILE = os.path.join(TMP, 'state.json')
 BACKUP1 = os.path.join(TMP, 'backups')
 
@@ -73,6 +75,7 @@ check('старые удалены',
 
 print('4) бэкап перед импортом')
 TMP2 = tempfile.mkdtemp(prefix='vols-backup-import-')
+atexit.register(shutil.rmtree, TMP2, True)
 server.STATE_FILE = os.path.join(TMP2, 'state.json')
 BACKUP2 = os.path.join(TMP2, 'backups')
 write_state(server.STATE_FILE, 42)
