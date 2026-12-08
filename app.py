@@ -934,11 +934,28 @@ def index():
     return render_template('index.html')
 
 
+def _route_signature(name: str, segments) -> str:
+    """SHA-256 от имени и геометрии маршрута (координаты — до 7 знаков)."""
+    normalized = []
+    for seg in segments or []:
+        normalized.append([
+            [round(float(p[0]), 7), round(float(p[1]), 7)] for p in seg
+        ])
+    payload = json.dumps([name or '', normalized], ensure_ascii=False,
+                         separators=(',', ':'))
+    return hashlib.sha256(payload.encode('utf-8')).hexdigest()
+
+
 @app.route('/upload', methods=['POST'])
 def upload():
     files = request.files.getlist('files[]')
     paths = request.form.getlist('paths[]')
     added = 0
+    skipped = 0
+    existing = {
+        _route_signature(r.get('name') or '', _route_segments(r))
+        for r in _routes.all()
+    }
 
     for i, f in enumerate(files):
         fname = f.filename or f'file_{i}'
@@ -965,20 +982,27 @@ def upload():
         base = os.path.splitext(fname)[0]
 
         for name, pts in parsed:
+            final_name = f'{base} — {name}' if multi else name
+            segments = _points_to_segments(pts)
+            signature = _route_signature(final_name, segments)
+            if signature in existing:
+                skipped += 1
+                continue
+            existing.add(signature)
             rid = _routes.new_id()
             _routes.put({
                 'id': rid,
-                'name': f'{base} — {name}' if multi else name,
+                'name': final_name,
                 'branch': None,
                 'folder': folder,
                 'visible': True,
-                'segments': _points_to_segments(pts),
+                'segments': segments,
             })
             added += 1
 
     if added:
         _routes.touch()
-    return jsonify({'added': added})
+    return jsonify({'added': added, 'skipped': skipped})
 
 
 @app.route('/routes')

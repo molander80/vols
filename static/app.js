@@ -918,8 +918,28 @@ async function kmzUpload(files){
     fd.append('files[]', f, f.name);
     fd.append('paths[]', f.webkitRelativePath || f.name);
   }
-  await fetch('/upload', { method: 'POST', body: fd });
+
+  let res, data = {};
+  try {
+    res = await fetch('/upload', { method: 'POST', body: fd });
+    data = await res.json().catch(() => ({}));
+  } catch (e){
+    alert('Не удалось загрузить: ' + e.message);
+    return;
+  }
   await kmzLoadRoutes();
+  if (!res.ok){
+    alert('Не удалось загрузить: ' + (data.error || res.status));
+    return;
+  }
+
+  const added = Number(data.added) || 0;
+  const skipped = Number(data.skipped) || 0;
+  if (added || skipped){
+    alert(skipped
+      ? `Добавлено маршрутов: ${added}. Пропущено дубликатов: ${skipped}.`
+      : `Добавлено маршрутов: ${added}.`);
+  }
 }
 
 /* ==========================================================================
