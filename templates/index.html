@@ -376,6 +376,22 @@ button,input,select{font:inherit;color:inherit}
 .info-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;
   vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
 
+/* Тосты и подтверждение */
+.btn.danger{border-color:#ef4444;color:#ef4444}
+.btn.danger:hover{background:#ef4444;color:#fff}
+.toast-stack{position:fixed;left:18px;bottom:18px;z-index:5000;
+  display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 36px))}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);
+  border-radius:8px;box-shadow:var(--shadow);padding:9px 10px;font-size:13px;
+  color:var(--text);display:flex;gap:10px;align-items:flex-start;
+  animation:toast-in .15s ease-out}
+.toast-error{border-left-color:#ef4444}
+.toast-success{border-left-color:#22c55e}
+.toast .toast-text{flex:1;word-break:break-word}
+.toast button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px}
+.toast button:hover{color:#ef4444}
+@keyframes toast-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
 /* Корзина */
 .trash-row{display:flex;align-items:center;gap:8px;padding:6px 0;
   border-bottom:1px dashed var(--line)}
@@ -536,6 +552,21 @@ button,input,select{font:inherit;color:inherit}
       <div id="map"></div>
       <div id="editHint" class="hidden"></div>
       <div id="mapMenu" class="map-menu hidden"></div>
+
+      <div id="confirmModal" class="modal hidden">
+        <div class="modal-card confirm-card">
+          <div class="modal-head">
+            <b id="confirmTitle">Подтверждение</b>
+          </div>
+          <div id="confirmText" class="info-body"></div>
+          <div class="modal-actions">
+            <button class="btn" id="confirmCancel">Отмена</button>
+            <button class="btn danger" id="confirmOk">OK</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toastStack" class="toast-stack"></div>
 
       <div id="trashModal" class="modal hidden">
         <div class="modal-card">

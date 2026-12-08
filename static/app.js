@@ -119,7 +119,9 @@ function mapsRenderMenu(){
     del.title = 'Удалить карту из приложения';
     del.onclick = async (ev) => {
       ev.stopPropagation();
-      if (!confirm(`Удалить карту «${m.name}»?`)) return;
+      if (!await uiConfirm(`Удалить карту «${m.name}»?`, {
+        title: 'Удаление карты', danger: true,
+      })) return;
       try {
         await fetch(`/maps/${encodeURIComponent(m.file)}`, { method: 'DELETE' });
       } catch (err){ console.warn('map delete failed', err); }
@@ -199,17 +201,18 @@ $('mapFileInput').onchange = async () => {
       note: `Размер ${fmtBytes(file.size)} · проверка MBTiles`,
     });
   } catch (e){
-    if (!e.aborted) alert('Не удалось загрузить карту: ' + e.message);
+    if (!e.aborted) notify('Не удалось загрузить карту: ' + e.message);
     return;
   }
   $('mapFileInput').value = '';
   const data = result.data || {};
   if (!result.ok){
-    alert('Не удалось загрузить карту: ' + (data.error || result.status));
+    notify('Не удалось загрузить карту: ' + (data.error || result.status));
     return;
   }
   await mapsLoad();
   mapsSetBase('local', data.file);
+  toast(`Карта загружена: ${data.name || data.file}`, 'success');
 };
 
 
@@ -467,7 +470,7 @@ function kmzFitAllVisible(){
     bounds.extend([c.lat, c.lng]);
   }
   if (!bounds.isValid()){
-    alert('Нет видимых объектов на карте.');
+    notify('Нет видимых объектов на карте.');
     return;
   }
   map.fitBounds(bounds.pad(0.06), { animate: true });
@@ -774,7 +777,9 @@ function kmzBuildRouteRow(r){
     kmzRenderTree();
   };
   actions.querySelector('[data-act="delete"]').onclick = async () => {
-    if (!confirm(`Удалить "${r.name}"?`)) return;
+    if (!await uiConfirm(`Удалить "${r.name}"?`, {
+      title: 'Удаление маршрута', danger: true,
+    })) return;
     if (K.editGeom?.id === r.id) kmzGeomCancel();
     if (K.linked?.id === r.id) kmzClearLink();
     await fetch(`/route/${r.id}`, { method: 'DELETE' });
@@ -782,6 +787,7 @@ function kmzBuildRouteRow(r){
     kmzRemoveLayer(r.id);
     kmzRenderTree();
     $('s-routes').textContent = K.routes.length;
+    toast('Маршрут удалён в корзину', 'success');
   };
 
   li.append(cb, nameSpan, actions);
@@ -860,7 +866,9 @@ async function kmzRenameFolder(oldPath){
 
 async function kmzDeleteFolder(path){
   const affected = K.routes.filter(r => r.folder === path || (r.folder || '').startsWith(path + '/'));
-  if (affected.length && !confirm(`В папке "${path}" ${affected.length} маршрут(ов). Переместить в корень?`)) return;
+  if (affected.length && !await uiConfirm(
+      `В папке "${path}" ${affected.length} маршрут(ов). Переместить в корень?`,
+      { title: 'Удаление папки', ok: 'Переместить в корень' })) return;
 
   for (const r of affected) r.folder = '';
   K.customFolders.delete(path);
@@ -957,23 +965,23 @@ async function kmzUpload(files){
       note: 'После передачи сервер разбирает файлы',
     });
   } catch (e){
-    if (!e.aborted) alert('Не удалось загрузить: ' + e.message);
+    if (!e.aborted) notify('Не удалось загрузить: ' + e.message);
     return;
   }
 
   const data = result.data || {};
   await kmzLoadRoutes();
   if (!result.ok){
-    alert('Не удалось загрузить: ' + (data.error || result.status));
+    notify('Не удалось загрузить: ' + (data.error || result.status));
     return;
   }
 
   const added = Number(data.added) || 0;
   const skipped = Number(data.skipped) || 0;
   if (added || skipped){
-    alert(skipped
+    toast(skipped
       ? `Добавлено маршрутов: ${added}. Пропущено дубликатов: ${skipped}.`
-      : `Добавлено маршрутов: ${added}.`);
+      : `Добавлено маршрутов: ${added}.`, 'success');
   }
 }
 
@@ -1109,7 +1117,7 @@ async function kmzDrawSave(){
   const segments = K.draw.segments.map(seg => seg.map(p => [p[0], p[1]]));
   const route = await createRoute({ name: (name || '').trim() || 'Новый маршрут', segments });
   if (!route || route.error){
-    alert('Не удалось сохранить маршрут: ' + ((route && route.error) || 'ошибка сети'));
+    notify('Не удалось сохранить маршрут: ' + ((route && route.error) || 'ошибка сети'));
     return;
   }
   kmzDrawStop();
@@ -1338,7 +1346,9 @@ function closureMakeFolderRow(node, pathStr){
 
   actions.querySelector('[data-act="closure-delete-folder"]').onclick = async e => {
     e.stopPropagation();
-    if (!confirm(`Удалить папку "${pathStr}"? Муфты переместятся в родительскую.`)) return;
+    if (!await uiConfirm(`Удалить папку "${pathStr}"? Муфты переместятся в родительскую.`, {
+      title: 'Удаление папки муфт', danger: true,
+    })) return;
     try {
       await fetch('/closures/folders', {
         method: 'DELETE',
@@ -1434,12 +1444,15 @@ function kmzBuildClosureRow(c){
 
   actions.querySelector('[data-act="delete"]').onclick = async e => {
     e.stopPropagation();
-    if (!confirm(`Удалить муфту "${c.name}"?`)) return;
+    if (!await uiConfirm(`Удалить муфту "${c.name}"?`, {
+      title: 'Удаление муфты', danger: true,
+    })) return;
     try { await fetch(`/closures/${c.id}`, { method: 'DELETE' }); }
     catch (err){ console.warn('closure delete failed', err); }
     K.closures = K.closures.filter(x => x.id !== c.id);
     closuresRender();
     kmzRenderTree();
+    toast('Муфта удалена в корзину', 'success');
   };
 
   row.append(cb, name, actions);
@@ -1557,7 +1570,9 @@ function closuresAddMarker(c){
         marker.closePopup();
         closuresRender();
       } else if (btn.dataset.act === 'delete'){
-        if (!confirm(`Удалить муфту "${c.name}"?`)) return;
+        if (!await uiConfirm(`Удалить муфту "${c.name}"?`, {
+      title: 'Удаление муфты', danger: true,
+    })) return;
         try { await fetch(`/closures/${c.id}`, { method: 'DELETE' }); }
         catch (e){ console.warn('closure delete failed', e); }
         K.closures = K.closures.filter(x => x.id !== c.id);
@@ -1634,12 +1649,12 @@ async function closureAddAt(latlng){
       }),
     });
   } catch (e){
-    alert('Не удалось добавить муфту: ' + e.message);
+    notify('Не удалось добавить муфту: ' + e.message);
     return;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok){
-    alert('Не удалось добавить муфту: ' + (data.error || res.status));
+    notify('Не удалось добавить муфту: ' + (data.error || res.status));
     return;
   }
   K.closures.push(data);
@@ -1647,6 +1662,7 @@ async function closureAddAt(latlng){
   closuresRender();
   kmzRenderTree();
   closureToggle(false);
+  toast('Муфта добавлена', 'success');
 }
 
 /* ==========================================================================
@@ -1986,11 +2002,11 @@ async function kmzGeomSave(){
     });
     if (!res.ok){
       const err = await res.json().catch(() => ({}));
-      alert('Не удалось сохранить маршрут: ' + (err.error || res.status));
+      notify('Не удалось сохранить маршрут: ' + (err.error || res.status));
       return;
     }
   } catch (e){
-    alert('Не удалось сохранить маршрут: ' + e.message);
+    notify('Не удалось сохранить маршрут: ' + e.message);
     return;
   }
 
@@ -2133,11 +2149,11 @@ async function kmzGeomUndoLastSave(){
       body: JSON.stringify({ segments: u.segments }),
     });
     if (!res.ok){
-      alert('Не удалось отменить: ' + res.status);
+      notify('Не удалось отменить: ' + res.status);
       return;
     }
   } catch (e){
-    alert('Не удалось отменить: ' + e.message);
+    notify('Не удалось отменить: ' + e.message);
     return;
   }
   r.segments = u.segments.map(seg => seg.map(p => [p[0], p[1]]));
@@ -2475,7 +2491,9 @@ async function gponLoadState(){
 }
 
 async function gponClearState(){
-  if (!confirm('Удалить сохранённые geo и vgroups? Это действие необратимо.')) return;
+  if (!await uiConfirm('Удалить сохранённые geo и vgroups? Это действие необратимо.', {
+    title: 'Очистка GPON', danger: true,
+  })) return;
 
   for (const k in G.branchLayers){ map.removeLayer(G.branchLayers[k]); delete G.branchLayers[k]; }
   G.allMarkers.length = 0;
@@ -2744,7 +2762,7 @@ async function gponSaveEditedMarker(marker){
       const lat = parseFloat(latV);
       const lng = parseFloat(lngV);
       if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180){
-        alert('Некорректные координаты. Широта: -90..90, долгота: -180..180.');
+        notify('Некорректные координаты. Широта: -90..90, долгота: -180..180.');
         return;
       }
       newLat = lat; newLng = lng; manual = true;
@@ -3542,7 +3560,7 @@ $('btnAddClosure').onclick = () => closureToggle();
 $('btnMerge').onclick = async () => {
   const ids = [...K.mergeMarked];
   if (ids.length < 2){
-    alert('Отметьте 2 и более маршрута кнопкой ◻ в дереве и нажмите «Объединить».');
+    notify('Отметьте 2 и более маршрута кнопкой ◻ в дереве и нажмите «Объединить».');
     return;
   }
   const first = K.routes.find(r => r.id === ids[0]);
@@ -3557,16 +3575,17 @@ $('btnMerge').onclick = async () => {
       body: JSON.stringify({ ids, name: (name || '').trim() || 'Объединённый маршрут' }),
     });
   } catch (e){
-    alert('Не удалось объединить: ' + e.message);
+    notify('Не удалось объединить: ' + e.message);
     return;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok){
-    alert('Не удалось объединить: ' + (data.error || res.status));
+    notify('Не удалось объединить: ' + (data.error || res.status));
     return;
   }
   K.mergeMarked.clear();
   await kmzLoadRoutes({ fit: false });
+  toast('Маршруты объединены', 'success');
 };
 
 async function moveRoutesToFolder(){
@@ -3578,7 +3597,7 @@ async function moveRoutesToFolder(){
     if (!q) return;
     ids = K.routes.filter(r => (r.name || '').toLowerCase().includes(q)).map(r => r.id);
     if (!ids.length){
-      alert('Маршруты с таким текстом не найдены.');
+      notify('Маршруты с таким текстом не найдены.');
       return;
     }
   }
@@ -3600,6 +3619,7 @@ async function moveRoutesToFolder(){
   await kmzLoadFolders();
   K.mergeMarked.clear();
   kmzRenderTree();
+  toast(`Перенесено маршрутов: ${ids.length}`, 'success');
 }
 
 $('btnMoveToFolder').onclick = async () => {
@@ -3619,7 +3639,7 @@ $('btnRenameMask').onclick = async () => {
     if (!q) return;
     ids = K.routes.filter(r => (r.name || '').toLowerCase().includes(q)).map(r => r.id);
     if (!ids.length){
-      alert('Маршруты с таким текстом не найдены.');
+      notify('Маршруты с таким текстом не найдены.');
       return;
     }
   }
@@ -3644,16 +3664,17 @@ $('btnRenameMask').onclick = async () => {
       body: JSON.stringify({ ids: ordered, template }),
     });
   } catch (e){
-    alert('Не удалось переименовать: ' + e.message);
+    notify('Не удалось переименовать: ' + e.message);
     return;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok){
-    alert('Не удалось переименовать: ' + (data.error || res.status));
+    notify('Не удалось переименовать: ' + (data.error || res.status));
     return;
   }
   K.mergeMarked.clear();
   await kmzLoadRoutes({ fit: false });
+  toast(`Переименовано маршрутов: ${data.renamed}`, 'success');
 };
 $('btnUploadFolder').onclick = () => $('folderInput').click();
 $('fileInput').onchange = e => kmzUpload([...e.target.files]);
@@ -3675,8 +3696,10 @@ $('btnExport').onclick = async () => {
     const l = K.layers.get(r.id);
     if (l && map.hasLayer(l)) ids.push(r.id);
   }
-  if (!ids.length){ alert('Нет видимых маршрутов'); return; }
-  const grp = confirm('Группировать по ветвям? OK — да, Отмена — нет.');
+  if (!ids.length){ notify('Нет видимых маршрутов'); return; }
+  const grp = await uiConfirm('Группировать по ветвям?', {
+    title: 'Экспорт KMZ', ok: 'Группировать', cancel: 'Без группировки',
+  });
   const res = await fetch('/export', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ids, group_by_branch: grp }),
@@ -3689,13 +3712,13 @@ $('btnExport').onclick = async () => {
 };
 
 $('btnExportTree').onclick = async () => {
-  if (!K.routes.length){ alert('Дерево пустое — нечего выгружать.'); return; }
+  if (!K.routes.length){ notify('Дерево пустое — нечего выгружать.'); return; }
 
   const visibleCount = K.routes.filter(r => r.visible).length;
-  const onlyVisible = confirm(
-    'Выгружать только видимые маршруты?\n\n' +
-    'OK — только видимые (' + visibleCount + ' шт.)\n' +
-    'Отмена — все (' + K.routes.length + ' шт.)'
+  const onlyVisible = await uiConfirm(
+    'Выгружать только видимые маршруты?\n\n'
+      + `Всего: ${K.routes.length}, видимых: ${visibleCount}.`,
+    { title: 'Выгрузка дерева', ok: 'Только видимые', cancel: 'Все маршруты' },
   );
 
   const btn = $('btnExportTree');
@@ -3716,7 +3739,7 @@ $('btnExportTree').onclick = async () => {
     URL.revokeObjectURL(url);
   } catch(e){
     console.error('export_tree failed', e);
-    alert('Не удалось выгрузить дерево: ' + e.message);
+    notify('Не удалось выгрузить дерево: ' + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = oldText;
@@ -3813,7 +3836,7 @@ $('fileVg').onchange = async e => {
     gponBuildLayers();
     gponUpdateStats();
     await gponSaveOnus();
-  } catch(err){ alert('CSV: ' + err.message); }
+  } catch(err){ notify('CSV: ' + err.message); }
   e.target.value = '';
 };
 
@@ -4261,7 +4284,7 @@ async function trashOpen(){
   try {
     data = await (await fetch('/trash')).json();
   } catch (e){
-    alert('Не удалось открыть корзину: ' + e.message);
+    notify('Не удалось открыть корзину: ' + e.message);
     return;
   }
   renderTrash(data.items || []);
@@ -4278,22 +4301,25 @@ async function trashRestore(tids){
     });
     data = await res.json().catch(() => ({}));
   } catch (e){
-    alert('Не удалось восстановить: ' + e.message);
+    notify('Не удалось восстановить: ' + e.message);
     return;
   }
   if (!res.ok){
-    alert('Не удалось восстановить: ' + (data.error || res.status));
+    notify('Не удалось восстановить: ' + (data.error || res.status));
     return;
   }
   await kmzLoadRoutes();
   await closuresLoad();
   await trashOpen();
+  const restored = (Number(data.routes) || 0) + (Number(data.closures) || 0);
+  if (restored) toast(`Восстановлено: ${restored}`, 'success');
 }
 
 async function trashPurgeAll(){
   if (!__trashItems.length) return;
-  if (!confirm(`Очистить корзину (${__trashItems.length})? `
-      + 'Восстановить удалённое будет нельзя.')) return;
+  if (!await uiConfirm(
+      `Очистить корзину (${__trashItems.length})? Восстановить удалённое будет нельзя.`,
+      { title: 'Очистка корзины', ok: 'Очистить', danger: true })) return;
 
   let res, data = {};
   try {
@@ -4304,14 +4330,15 @@ async function trashPurgeAll(){
     });
     data = await res.json().catch(() => ({}));
   } catch (e){
-    alert('Не удалось очистить: ' + e.message);
+    notify('Не удалось очистить: ' + e.message);
     return;
   }
   if (!res.ok){
-    alert('Не удалось очистить: ' + (data.error || res.status));
+    notify('Не удалось очистить: ' + (data.error || res.status));
     return;
   }
   await trashOpen();
+  toast('Корзина очищена', 'success');
 }
 
 $('btnTrash').onclick = () => { editMenuToggle(false); trashOpen(); };
@@ -4324,6 +4351,75 @@ $('trashModal').addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') trashModalClose();
+});
+/* ==========================================================================
+   УВЕДОМЛЕНИЯ — тосты и модальное подтверждение
+   ========================================================================== */
+function toast(message, type = 'info', timeout = 4000){
+  const stack = $('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+
+  const span = document.createElement('span');
+  span.className = 'toast-text';
+  span.textContent = String(message == null ? '' : message);
+
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '✕';
+  close.title = 'Закрыть';
+  close.onclick = () => el.remove();
+
+  el.append(span, close);
+  stack.appendChild(el);
+  setTimeout(() => { if (el.isConnected) el.remove(); }, timeout);
+}
+
+function toastTypeFor(message){
+  const text = String(message == null ? '' : message);
+  return /^(Не удалось|Ошибка|Некорректн|Нет видим|Дерево пустое|CSV:)/i.test(text)
+    ? 'error'
+    : 'info';
+}
+
+function notify(message){
+  const text = String(message == null ? '' : message);
+  const type = toastTypeFor(text);
+  toast(text, type, type === 'error' ? 6000 : 4000);
+}
+
+let __confirmResolve = null;
+
+function uiConfirm(text, opts = {}){
+  return new Promise(resolve => {
+    if (__confirmResolve){ __confirmResolve(false); }
+    __confirmResolve = resolve;
+    $('confirmTitle').textContent = opts.title || 'Подтверждение';
+    $('confirmText').textContent = text;
+    $('confirmOk').textContent = opts.ok || 'OK';
+    $('confirmCancel').textContent = opts.cancel || 'Отмена';
+    $('confirmOk').classList.toggle('danger', !!opts.danger);
+    $('confirmModal').classList.remove('hidden');
+  });
+}
+
+function confirmClose(value){
+  const resolve = __confirmResolve;
+  __confirmResolve = null;
+  $('confirmModal').classList.add('hidden');
+  if (resolve) resolve(value);
+}
+
+$('confirmOk').onclick = () => confirmClose(true);
+$('confirmCancel').onclick = () => confirmClose(false);
+$('confirmModal').addEventListener('click', e => {
+  if (e.target === $('confirmModal')) confirmClose(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('confirmModal').classList.contains('hidden')){
+    confirmClose(false);
+  }
 });
 /* ==========================================================================
    UI — меню редактирования, сворачивание панели, вкладки
@@ -4389,7 +4485,9 @@ $('closureFilter').addEventListener('input', debounce(() => {
 $('btnClosureBulkDelete').onclick = async () => {
   const ids = [...K.closureMarked];
   if (!ids.length) return;
-  if (!confirm(`Удалить отмеченные муфты (${ids.length})?`)) return;
+  if (!await uiConfirm(`Удалить отмеченные муфты (${ids.length})?`, {
+    title: 'Удаление муфт', danger: true,
+  })) return;
 
   let res, data = {};
   try {
@@ -4400,16 +4498,16 @@ $('btnClosureBulkDelete').onclick = async () => {
     });
     data = await res.json().catch(() => ({}));
   } catch (e){
-    alert('Не удалось удалить: ' + e.message);
+    notify('Не удалось удалить: ' + e.message);
     return;
   }
   if (!res.ok){
-    alert('Не удалось удалить: ' + (data.error || res.status));
+    notify('Не удалось удалить: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();
   await closuresLoad();
-  alert(`Удалено муфт: ${data.deleted}.`);
+  toast(`Удалено муфт: ${data.deleted}`, 'success');
 };
 
 $('btnClosureBulkRename').onclick = async () => {
@@ -4434,23 +4532,23 @@ $('btnClosureBulkRename').onclick = async () => {
     });
     data = await res.json().catch(() => ({}));
   } catch (e){
-    alert('Не удалось переименовать: ' + e.message);
+    notify('Не удалось переименовать: ' + e.message);
     return;
   }
   if (!res.ok){
-    alert('Не удалось переименовать: ' + (data.error || res.status));
+    notify('Не удалось переименовать: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();
   await closuresLoad();
-  alert(`Переименовано муфт: ${data.renamed}.`);
+  toast(`Переименовано муфт: ${data.renamed}`, 'success');
 };
 
 closureUpdateBulk();
 
 async function moveClosuresToFolder(){
   if (!K.closures.length){
-    alert('Муфт пока нет.');
+    notify('Муфт пока нет.');
     return;
   }
 
@@ -4463,7 +4561,7 @@ async function moveClosuresToFolder(){
 
     const matches = K.closures.filter(c => (c.name || '').toLowerCase().includes(q));
     if (!matches.length){
-      alert('Муфты с таким текстом не найдены.');
+      notify('Муфты с таким текстом не найдены.');
       return;
     }
     ids = matches.map(c => c.id);
@@ -4483,18 +4581,18 @@ async function moveClosuresToFolder(){
       body: JSON.stringify({ ids, folder: target }),
     });
   } catch (e){
-    alert('Не удалось перенести: ' + e.message);
+    notify('Не удалось перенести: ' + e.message);
     return;
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok){
-    alert('Не удалось перенести: ' + (data.error || res.status));
+    notify('Не удалось перенести: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();
   closureExpandFolder(target);
   await closuresLoad();
-  alert(`Перенесено муфт: ${data.moved}.`);
+  toast(`Перенесено муфт: ${data.moved}`, 'success');
 }
 
 (async function init(){
