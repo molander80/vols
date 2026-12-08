@@ -428,11 +428,16 @@ function kmzBuildRouteRow(r){
     <button data-act="append" title="Продолжить с конца — или выберите любую вершину">➕</button>
     <button data-act="rename" title="Переименовать">✏️</button>
     <button data-act="info" title="Информация о маршруте">ℹ</button>
+<button data-act="pdf" title="PDF участка карты">🖨</button>
     <button data-act="merge" title="Отметить для объединения">${K.mergeMarked.has(r.id) ? '☑' : '◻'}</button>
     <button data-act="delete" title="Удалить">✕</button>`;
   actions.querySelector(`[data-act="${ACT.LINK}"]`).onclick = e => {
     e.stopPropagation();
     kmzLinkRoute(r.id);
+  };
+  actions.querySelector('[data-act="pdf"]').onclick = e => {
+    e.stopPropagation();
+    mapPdfOpen([r.id]);
   };
   actions.querySelector('[data-act="info"]').onclick = e => {
     e.stopPropagation();

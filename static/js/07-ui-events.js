@@ -896,6 +896,126 @@ async function trashPurgeAll(){
 }
 
 /* ==========================================================================
+   PDF ФРАГМЕНТА КАРТЫ
+   ========================================================================== */
+let __mapPdfRouteIds = null;
+
+function mapPdfOpen(routeIds){
+  __mapPdfRouteIds = routeIds && routeIds.length ? routeIds.slice() : null;
+  if (__mapPdfRouteIds){
+    const names = K.routes
+      .filter(r => __mapPdfRouteIds.includes(r.id))
+      .map(r => r.name)
+      .join(', ');
+    $('mapPdfScope').textContent = `Маршрут: ${names || '—'}`;
+  } else {
+    $('mapPdfScope').textContent = 'Текущий вид карты';
+  }
+  editMenuToggle(false);
+  $('mapPdfModal').classList.remove('hidden');
+}
+
+function mapPdfClose(){
+  $('mapPdfModal')?.classList.add('hidden');
+}
+
+function mapPdfRawBbox(){
+  if (__mapPdfRouteIds){
+    let south = 90, west = 180, north = -90, east = -180, any = false;
+    for (const r of K.routes){
+      if (!__mapPdfRouteIds.includes(r.id)) continue;
+      for (const seg of r.segments || []){
+        for (const p of seg){
+          south = Math.min(south, p[0]); north = Math.max(north, p[0]);
+          west = Math.min(west, p[1]); east = Math.max(east, p[1]);
+          any = true;
+        }
+      }
+    }
+    if (any) return { south, west, north, east };
+  }
+  const b = map.getBounds();
+  return { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() };
+}
+
+function mapPdfExpand(bbox, meters){
+  const latPad = meters / 111320;
+  const lonPad = meters / (111320 * Math.max(0.2, Math.cos(bbox.south * Math.PI / 180)));
+  return {
+    south: bbox.south - latPad,
+    west: bbox.west - lonPad,
+    north: bbox.north + latPad,
+    east: bbox.east + lonPad,
+  };
+}
+
+function mapPdfCollectOnus(bbox){
+  if (!$('mapPdfGpon').checked) return [];
+  const out = [];
+  for (const o of G.onus){
+    if (o.lat == null || o.lng == null) continue;
+    if (o.lat < bbox.south || o.lat > bbox.north) continue;
+    if (o.lng < bbox.west || o.lng > bbox.east) continue;
+    out.push({
+      address: o.address, login: o.login, branch: o.branch,
+      status: o.status, lat: o.lat, lng: o.lng,
+    });
+    if (out.length >= 3000) break;
+  }
+  return out;
+}
+
+async function mapPdfBuild(){
+  const btn = $('mapPdfBuild');
+  const oldText = btn.textContent;
+  const buffer = Number($('mapPdfBuffer').value) || 200;
+  const raw = mapPdfRawBbox();
+  const expanded = mapPdfExpand(raw, buffer);
+  const payload = {
+    buffer_m: buffer,
+    include_gpon: $('mapPdfGpon').checked,
+    include_list: $('mapPdfList').checked,
+    onus: mapPdfCollectOnus(expanded),
+    base: K.baseSel || { kind: 'online' },
+    title: __mapPdfRouteIds ? 'PDF участка: маршрут' : 'PDF текущего вида карты',
+  };
+  if (__mapPdfRouteIds) payload.route_ids = __mapPdfRouteIds;
+  else payload.bbox = [raw.south, raw.west, raw.north, raw.east];
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Формирую…';
+  try {
+    const res = await api.raw('POST', '/reports/map.pdf', { body: payload });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const obj = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = obj;
+    a.download = 'VOLS_map.pdf';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(obj), 1000);
+    toast('PDF карты сохранён', 'success');
+    mapPdfClose();
+  } catch (e){
+    notify('Не удалось сформировать PDF карты: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
+  }
+}
+
+$('btnMapPdf').onclick = () => {
+  if (K.mergeMarked && K.mergeMarked.size) mapPdfOpen([...K.mergeMarked]);
+  else mapPdfOpen(null);
+};
+$('mapPdfClose').onclick = mapPdfClose;
+$('mapPdfBuild').onclick = mapPdfBuild;
+$('mapPdfModal').addEventListener('click', e => {
+  if (e.target === $('mapPdfModal')) mapPdfClose();
+});
+/* ==========================================================================
    ОТЧЁТЫ — Excel и PDF
    ========================================================================== */
 function reportsModalClose(){

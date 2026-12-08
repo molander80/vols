@@ -35,8 +35,11 @@ console.log('3) отчёты');
 check('кнопка отчётов', html.includes('id="btnReports"'));
 check('модальное окно отчётов', html.includes('id="reportsModal"'));
 
+console.log('3) PDF карты');
+check('кнопка PDF карты', html.includes('id="btnMapPdf"'));
+check('модальное окно PDF карты', html.includes('id="mapPdfModal"'));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 11 проверок');
+console.log('\nOK: 13 проверок');

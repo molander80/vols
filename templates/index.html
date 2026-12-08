@@ -371,6 +371,9 @@ button,input,select{font:inherit;color:inherit}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 .info-body{font-size:13px;line-height:1.55}
 .info-muted{color:var(--muted);font-size:12px}
+.map-pdf-opts{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.map-pdf-opts label{display:flex;align-items:center;gap:8px;font-size:13px}
+.map-pdf-opts select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
 .info-body p{margin:0 0 8px}
 .info-row{display:flex;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
 .info-row span:first-child{color:var(--muted);min-width:130px;flex:none}
@@ -550,6 +553,7 @@ button,input,select{font:inherit;color:inherit}
             <button class="btn" id="btnToolsMove">📁→ Маршруты в папку</button>
             <button class="btn" id="btnToolsTrash">🗑 Корзина удалённых</button>
             <button class="btn" id="btnReports">📊 Отчёты PDF/Excel</button>
+            <button class="btn" id="btnMapPdf">🖨 PDF фрагмента карты</button>
             <div class="side-help">Отмечайте маршруты кнопкой ◻ в строках дерева.
               «Рисовать» и «Муфта» работают кликом по карте, Esc — отмена режима.
               Правый клик по карте открывает быстрое меню.</div>
@@ -587,6 +591,37 @@ button,input,select{font:inherit;color:inherit}
 
       <div id="toastStack" class="toast-stack"></div>
 
+      <div id="mapPdfModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <b>🖨 PDF фрагмента карты</b>
+            <button class="modal-x" id="mapPdfClose" title="Закрыть">✕</button>
+          </div>
+          <div class="info-body">
+            <p id="mapPdfScope">Текущий вид карты</p>
+            <div class="map-pdf-opts">
+              <label>Буфер вокруг:
+                <select id="mapPdfBuffer">
+                  <option value="100">100 м</option>
+                  <option value="200" selected>200 м</option>
+                  <option value="300">300 м</option>
+                  <option value="500">500 м</option>
+                  <option value="1000">1 км</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="mapPdfGpon" checked>
+                Показывать GPON-метки</label>
+              <label><input type="checkbox" id="mapPdfList" checked>
+                Список ONU второй страницей</label>
+            </div>
+            <p class="info-muted">Подложка — текущая карта (локальный MBTiles
+              или OSM). В PDF попадут маршруты, муфты и GPON в кадре.</p>
+          </div>
+          <div class="modal-actions">
+            <button class="btn" id="mapPdfBuild">📄 Сформировать PDF</button>
+          </div>
+        </div>
+      </div>
       <div id="reportsModal" class="modal hidden">
         <div class="modal-card">
           <div class="modal-head">
