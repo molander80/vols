@@ -822,18 +822,63 @@ def _parse_kml_bytes(data: bytes):
     return result
 
 
+# Защита от zip-bomb: KMZ может распаковываться в гигабайты. Ограничиваем
+# размер KML, суммарный объём KML в архиве и число записей.
+KMZ_MAX_KML_BYTES = 256 * 1024 * 1024
+KMZ_MAX_TOTAL_BYTES = 512 * 1024 * 1024
+KMZ_MAX_ENTRIES = 10_000
+
+
 def parse_route_file(path: str, ext: str):
     if ext == '.kmz':
         try:
             with zipfile.ZipFile(path) as z:
-                for n in z.namelist():
-                    if n.lower().endswith('.kml'):
-                        return _parse_kml_bytes(z.read(n))
-        except zipfile.BadZipFile:
+                infos = z.infolist()
+                if len(infos) > KMZ_MAX_ENTRIES:
+                    print(f'kmz: {os.path.basename(path)}: '
+                          f'{len(infos)} записей, лимит {KMZ_MAX_ENTRIES}')
+                    return []
+
+                total = 0
+                for info in infos:
+                    name = info.filename
+                    if not name.lower().endswith('.kml'):
+                        continue
+                    if info.file_size > KMZ_MAX_KML_BYTES:
+                        print(f'kmz: {name}: распакованный размер '
+                              f'{info.file_size} больше лимита {KMZ_MAX_KML_BYTES}')
+                        return []
+                    total += info.file_size
+                    if total > KMZ_MAX_TOTAL_BYTES:
+                        print(f'kmz: суммарный размер KML больше лимита '
+                              f'{KMZ_MAX_TOTAL_BYTES}')
+                        return []
+                    # read на один байт больше лимита: если размер в заголовке
+                    # архива подделан, фактическая распаковка всё равно упрётся
+                    # в лимит.
+                    with z.open(info) as member:
+                        data = member.read(KMZ_MAX_KML_BYTES + 1)
+                    if len(data) > KMZ_MAX_KML_BYTES:
+                        print(f'kmz: {name}: распаковка превысила лимит '
+                              f'{KMZ_MAX_KML_BYTES}')
+                        return []
+                    return _parse_kml_bytes(data)
+        except (zipfile.BadZipFile, OSError, RuntimeError) as e:
+            print('kmz: не удалось прочитать архив:', e)
             return []
         return []
-    with open(path, 'rb') as f:
-        return _parse_kml_bytes(f.read())
+
+    try:
+        with open(path, 'rb') as f:
+            data = f.read(KMZ_MAX_KML_BYTES + 1)
+    except OSError as e:
+        print('kml: не удалось прочитать файл:', e)
+        return []
+    if len(data) > KMZ_MAX_KML_BYTES:
+        print(f'kml: {os.path.basename(path)}: размер больше лимита '
+              f'{KMZ_MAX_KML_BYTES}')
+        return []
+    return _parse_kml_bytes(data)
 
 
 # ============================ KMZ export helpers ============================
