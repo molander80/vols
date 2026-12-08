@@ -376,6 +376,15 @@ button,input,select{font:inherit;color:inherit}
 .info-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;
   vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
 
+/* Корзина */
+.trash-row{display:flex;align-items:center;gap:8px;padding:6px 0;
+  border-bottom:1px dashed var(--line)}
+.trash-row .trash-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trash-meta{color:var(--muted);font-size:11px;white-space:nowrap}
+.trash-restore{background:none;border:1px solid var(--line);border-radius:6px;
+  color:var(--text);cursor:pointer;font-size:12px;padding:2px 6px}
+.trash-restore:hover{border-color:var(--accent);color:var(--accent)}
+
 /* Индикатор загрузки файлов */
 .upload-progress{position:fixed;right:18px;bottom:18px;z-index:3500;
   width:min(360px,calc(100vw - 36px));background:var(--panel);
@@ -429,6 +438,8 @@ button,input,select{font:inherit;color:inherit}
           <button class="menu-item" id="btnMerge" title="Объединить отмеченные маршруты в один">🧩 Объединить</button>
           <button class="menu-item" id="btnRenameMask" title="Массовое переименование: отмеченные или найденные по тексту">🏷 Имена</button>
           <button class="menu-item" id="btnMoveToFolder" title="Перенести в папку: на вкладке «Муфты» — муфты по имени, иначе — маршруты">📁→ В папку</button>
+          <div class="menu-sep"></div>
+          <button class="menu-item" id="btnTrash" title="Корзина удалённых маршрутов и муфт">🗑 Корзина</button>
         </div>
       </div>
       <button class="btn" id="btnExport">💾 KMZ</button>
@@ -503,6 +514,7 @@ button,input,select{font:inherit;color:inherit}
             <button class="btn" id="btnToolsMerge">🧩 Объединить отмеченные</button>
             <button class="btn" id="btnToolsRename">🏷 Переименовать</button>
             <button class="btn" id="btnToolsMove">📁→ Маршруты в папку</button>
+            <button class="btn" id="btnToolsTrash">🗑 Корзина удалённых</button>
             <div class="side-help">Отмечайте маршруты кнопкой ◻ в строках дерева.
               «Рисовать» и «Муфта» работают кликом по карте, Esc — отмена режима.
               Правый клик по карте открывает быстрое меню.</div>
@@ -524,6 +536,22 @@ button,input,select{font:inherit;color:inherit}
       <div id="map"></div>
       <div id="editHint" class="hidden"></div>
       <div id="mapMenu" class="map-menu hidden"></div>
+
+      <div id="trashModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <b>Корзина</b>
+            <span id="trashCount" class="trash-meta"></span>
+            <button class="modal-x" id="trashClose" title="Закрыть">✕</button>
+          </div>
+          <div id="trashBody" class="info-body"></div>
+          <div class="modal-actions">
+            <button class="btn" id="trashRestoreAll">↩ Восстановить всё</button>
+            <button class="btn" id="trashPurge">🗑 Очистить</button>
+            <button class="btn" id="trashClose2">Закрыть</button>
+          </div>
+        </div>
+      </div>
 
       <div id="uploadProgress" class="upload-progress hidden">
         <div class="up-head">

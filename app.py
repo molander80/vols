@@ -6,7 +6,7 @@ KMZ + GPON Viewer — Flask-сервер.
 """
 import atexit
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import glob
 import gzip
 import hashlib
@@ -57,6 +57,8 @@ MAPS_DIR = os.path.join(BASE_DIR, 'maps')
 STATE_FILE = os.path.join(DATA_DIR, 'state.json')
 GPON_FILE = os.path.join(DATA_DIR, 'gpon_state.json')
 STATE_BACKUP_KEEP = 10
+TRASH_KEEP = 500
+TRASH_TTL_DAYS = 30
 
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -388,6 +390,7 @@ class RoutesStore:
         self._lock = threading.RLock()
         self.routes = {}
         self.closures = {}
+        self.trash = []
         self.closure_folders = set()
         self.custom_folders = set()
         self._next_id = 1
@@ -403,6 +406,7 @@ class RoutesStore:
                 'customFolders': sorted(self.custom_folders),
                 'routes': copy.deepcopy(list(self.routes.values())),
                 'closures': copy.deepcopy(list(self.closures.values())),
+                'trash': copy.deepcopy(self.trash),
                 'closureFolders': sorted(
                     set(self.closure_folders)
                     | {c.get('folder') or CLOSURE_ROOT for c in self.closures.values()}
@@ -456,11 +460,34 @@ class RoutesStore:
                     'lng': lng,
                     'folder': folder,
                 }
+            self.trash = []
+            for t in payload.get('trash', []) or []:
+                if not isinstance(t, dict):
+                    continue
+                try:
+                    tid = int(t.get('tid'))
+                except (KeyError, TypeError, ValueError):
+                    continue
+                kind = t.get('type')
+                data = t.get('data')
+                if kind not in ('route', 'closure') or not isinstance(data, dict):
+                    continue
+                self.trash.append({
+                    'tid': tid,
+                    'type': kind,
+                    'deletedAt': str(t.get('deletedAt') or ''),
+                    'data': data,
+                })
+            self._trash_trim()
+
             self.custom_folders = set(payload.get('customFolders', []))
-            self._next_id = int(payload.get(
-                'next_id',
-                (max(self.routes) + 1) if self.routes else 1,
-            ))
+            known_ids = list(self.routes) + list(self.closures) + [
+                t['tid'] for t in self.trash
+            ]
+            default_next = (max(known_ids) + 1) if known_ids else 1
+            self._next_id = int(payload.get('next_id', default_next))
+            if known_ids and self._next_id <= max(known_ids):
+                self._next_id = max(known_ids) + 1
 
     # --- access ---
     def touch(self):
@@ -497,6 +524,120 @@ class RoutesStore:
     def pop(self, rid):
         with self._lock:
             return self.routes.pop(rid, None)
+
+    # --- корзина ---
+    def _trash_trim(self):
+        cutoff = datetime.now(timezone.utc) - timedelta(days=TRASH_TTL_DAYS)
+        kept = []
+        for t in self.trash:
+            try:
+                ts = datetime.fromisoformat(t.get('deletedAt') or '')
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+            except ValueError:
+                ts = None
+            if ts is not None and ts < cutoff:
+                continue
+            kept.append(t)
+        self.trash = kept[-TRASH_KEEP:]
+
+    def trash_add(self, kind, data):
+        with self._lock:
+            tid = self._next_id
+            self._next_id += 1
+            self.trash.append({
+                'tid': tid,
+                'type': kind,
+                'deletedAt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                'data': copy.deepcopy(data),
+            })
+            self._trash_trim()
+            return tid
+
+    def trash_route(self, rid):
+        with self._lock:
+            route = self.routes.pop(rid, None)
+            if route is None:
+                return None
+            return self.trash_add('route', route)
+
+    def trash_closure(self, cid):
+        with self._lock:
+            closure = self.closures.pop(cid, None)
+            if closure is None:
+                return None
+            return self.trash_add('closure', closure)
+
+    def trash_list(self):
+        with self._lock:
+            items = []
+            for t in sorted(self.trash, key=lambda x: x['tid'], reverse=True):
+                data = t.get('data') or {}
+                items.append({
+                    'tid': t['tid'],
+                    'type': t['type'],
+                    'name': data.get('name') or '',
+                    'folder': data.get('folder') or '',
+                    'deletedAt': t.get('deletedAt') or '',
+                })
+            return items
+
+    def trash_restore(self, tids=None):
+        with self._lock:
+            selected = set(tids) if tids is not None else None
+            keep = []
+            routes = closures = 0
+            for t in self.trash:
+                if selected is not None and t['tid'] not in selected:
+                    keep.append(t)
+                    continue
+                data = copy.deepcopy(t.get('data') or {})
+                if t['type'] == 'route':
+                    try:
+                        rid = int(data.get('id'))
+                    except (TypeError, ValueError):
+                        continue
+                    if rid in self.routes:
+                        rid = self._next_id
+                        self._next_id += 1
+                    self.routes[rid] = {
+                        'id': rid,
+                        'name': data.get('name') or '',
+                        'branch': data.get('branch'),
+                        'folder': data.get('folder') or '',
+                        'visible': bool(data.get('visible', True)),
+                        'segments': _route_segments(data),
+                    }
+                    routes += 1
+                else:
+                    try:
+                        cid = int(data.get('id'))
+                    except (TypeError, ValueError):
+                        continue
+                    if cid in self.closures:
+                        cid = self._next_id
+                        self._next_id += 1
+                    self.closures[cid] = {
+                        'id': cid,
+                        'name': (data.get('name') or 'Муфта').strip() or 'Муфта',
+                        'lat': float(data.get('lat') or 0),
+                        'lng': float(data.get('lng') or 0),
+                        'folder': self._ensure_closure_folder(data.get('folder')),
+                    }
+                    closures += 1
+            self.trash = keep
+            return routes, closures
+
+    def trash_purge(self, tids=None):
+        with self._lock:
+            if tids is None:
+                n = len(self.trash)
+                self.trash = []
+                return n
+            selected = set(tids)
+            before = len(self.trash)
+            self.trash = [t for t in self.trash if t['tid'] not in selected]
+            return before - len(self.trash)
 
     # --- муфты (точки) ---
     def closures_list(self):
@@ -1193,7 +1334,7 @@ def delete_routes_bulk():
             rid = int(rid)
         except (TypeError, ValueError):
             continue
-        if _routes.pop(rid) is not None:
+        if _routes.trash_route(rid) is not None:
             removed += 1
 
     if removed:
@@ -1203,7 +1344,7 @@ def delete_routes_bulk():
 
 @app.route('/route/<int:rid>', methods=['DELETE'])
 def delete_route(rid):
-    if _routes.pop(rid) is not None:
+    if _routes.trash_route(rid) is not None:
         _routes.touch()
     return jsonify({'ok': True})
 
@@ -1270,7 +1411,7 @@ def closure_update(cid):
 
 @app.route('/closures/<int:cid>', methods=['DELETE'])
 def closure_delete(cid):
-    if _routes.closure_pop(cid) is not None:
+    if _routes.trash_closure(cid) is not None:
         _routes.touch()
     return jsonify({'ok': True})
 
@@ -1317,12 +1458,54 @@ def closures_delete():
         if cid in seen:
             continue
         seen.add(cid)
-        if _routes.closure_pop(cid) is not None:
+        if _routes.trash_closure(cid) is not None:
             deleted += 1
 
     if deleted:
         _routes.touch()
     return jsonify({'ok': True, 'deleted': deleted})
+
+
+@app.route('/trash', methods=['GET'])
+def trash_list_route():
+    items = _routes.trash_list()
+    return jsonify({'items': items, 'count': len(items)})
+
+
+@app.route('/trash/restore', methods=['POST'])
+def trash_restore_route():
+    data = request.get_json(silent=True) or {}
+    tids = data.get('tids')
+    if tids is not None and not isinstance(tids, list):
+        return jsonify({'error': 'tids must be a list'}), 400
+    if tids is not None:
+        try:
+            tids = [int(x) for x in tids]
+        except (TypeError, ValueError):
+            return jsonify({'error': 'tids must be integers'}), 400
+
+    routes, closures = _routes.trash_restore(tids)
+    if routes or closures:
+        _routes.touch()
+    return jsonify({'ok': True, 'routes': routes, 'closures': closures})
+
+
+@app.route('/trash', methods=['DELETE'])
+def trash_purge_route():
+    data = request.get_json(silent=True) or {}
+    tids = data.get('tids')
+    if tids is not None and not isinstance(tids, list):
+        return jsonify({'error': 'tids must be a list'}), 400
+    if tids is not None:
+        try:
+            tids = [int(x) for x in tids]
+        except (TypeError, ValueError):
+            return jsonify({'error': 'tids must be integers'}), 400
+
+    purged = _routes.trash_purge(tids)
+    if purged:
+        _routes.touch()
+    return jsonify({'ok': True, 'purged': purged})
 
 
 @app.route('/closures/rename', methods=['POST'])
@@ -1850,6 +2033,17 @@ def _validate_routes_state(payload: dict):
         not isinstance(x, str) for x in closure_folders
     ):
         return 'closureFolders must be a list of strings'
+
+    trash = payload.get('trash', [])
+    if not isinstance(trash, list):
+        return 'trash must be a list'
+    for i, item in enumerate(trash):
+        if not isinstance(item, dict):
+            return f'trash[{i}] must be an object'
+        if item.get('type') not in ('route', 'closure'):
+            return f'trash[{i}].type must be route or closure'
+        if not isinstance(item.get('data'), dict):
+            return f'trash[{i}].data must be an object'
     return None
 
 

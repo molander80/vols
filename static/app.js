@@ -4192,6 +4192,140 @@ $('upCancel').onclick = () => {
   if (__uploadXhr) __uploadXhr.abort();
 };
 /* ==========================================================================
+   КОРЗИНА — восстановление удалённых маршрутов и муфт
+   ========================================================================== */
+let __trashItems = [];
+
+function trashModalClose(){
+  const modal = $('trashModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function formatTrashDate(value){
+  if (!value) return '';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString('ru-RU', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function renderTrash(items){
+  __trashItems = items || [];
+  const body = $('trashBody');
+  body.innerHTML = '';
+  $('trashCount').textContent = __trashItems.length ? `— ${__trashItems.length}` : '';
+  $('trashRestoreAll').disabled = !__trashItems.length;
+  $('trashPurge').disabled = !__trashItems.length;
+
+  if (!__trashItems.length){
+    const d = document.createElement('div');
+    d.className = 'side-help';
+    d.textContent = 'Корзина пуста.';
+    body.appendChild(d);
+    return;
+  }
+
+  for (const item of __trashItems){
+    const row = document.createElement('div');
+    row.className = 'trash-row';
+
+    const icon = document.createElement('span');
+    icon.textContent = item.type === 'route' ? '📐' : '📍';
+
+    const name = document.createElement('span');
+    name.className = 'trash-name';
+    name.textContent = (item.folder ? item.folder + ' / ' : '')
+      + (item.name || 'без имени');
+    name.title = name.textContent;
+
+    const meta = document.createElement('span');
+    meta.className = 'trash-meta';
+    meta.textContent = formatTrashDate(item.deletedAt);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'trash-restore';
+    btn.textContent = '↩';
+    btn.title = 'Восстановить';
+    btn.onclick = () => trashRestore([item.tid]);
+
+    row.append(icon, name, meta, btn);
+    body.appendChild(row);
+  }
+}
+
+async function trashOpen(){
+  let data = {};
+  try {
+    data = await (await fetch('/trash')).json();
+  } catch (e){
+    alert('Не удалось открыть корзину: ' + e.message);
+    return;
+  }
+  renderTrash(data.items || []);
+  $('trashModal').classList.remove('hidden');
+}
+
+async function trashRestore(tids){
+  let res, data = {};
+  try {
+    res = await fetch('/trash/restore', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tids }),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e){
+    alert('Не удалось восстановить: ' + e.message);
+    return;
+  }
+  if (!res.ok){
+    alert('Не удалось восстановить: ' + (data.error || res.status));
+    return;
+  }
+  await kmzLoadRoutes();
+  await closuresLoad();
+  await trashOpen();
+}
+
+async function trashPurgeAll(){
+  if (!__trashItems.length) return;
+  if (!confirm(`Очистить корзину (${__trashItems.length})? `
+      + 'Восстановить удалённое будет нельзя.')) return;
+
+  let res, data = {};
+  try {
+    res = await fetch('/trash', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e){
+    alert('Не удалось очистить: ' + e.message);
+    return;
+  }
+  if (!res.ok){
+    alert('Не удалось очистить: ' + (data.error || res.status));
+    return;
+  }
+  await trashOpen();
+}
+
+$('btnTrash').onclick = () => { editMenuToggle(false); trashOpen(); };
+$('trashClose').onclick = trashModalClose;
+$('trashClose2').onclick = trashModalClose;
+$('trashRestoreAll').onclick = () => trashRestore(__trashItems.map(i => i.tid));
+$('trashPurge').onclick = trashPurgeAll;
+$('trashModal').addEventListener('click', e => {
+  if (e.target === $('trashModal')) trashModalClose();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') trashModalClose();
+});
+/* ==========================================================================
    UI — меню редактирования, сворачивание панели, вкладки
    ========================================================================== */
 function editMenuToggle(force){
@@ -4238,6 +4372,7 @@ const TOOL_BUTTONS = {
   btnToolsMerge: 'btnMerge',
   btnToolsRename: 'btnRenameMask',
   btnToolsMove: 'btnMoveToFolder',
+  btnToolsTrash: 'btnTrash',
 };
 for (const [toolId, targetId] of Object.entries(TOOL_BUTTONS)){
   const el = $(toolId);
