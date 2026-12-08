@@ -95,8 +95,8 @@ check('схема подставлена при загрузке',
       server._routes._payload().get('schemaVersion') == server.SCHEMA_VERSION)
 
 print('6) blueprints')
-check('шесть blueprints',
-      sorted(server.app.blueprints) == ['closures', 'gpon', 'kmz', 'maps', 'pages', 'state'],
+check('семь blueprints',
+      sorted(server.app.blueprints) == ['closures', 'gpon', 'kmz', 'maps', 'pages', 'reports', 'state'],
       sorted(server.app.blueprints))
 check('маршруты зарегистрированы',
       len([r for r in server.app.url_map.iter_rules() if r.endpoint != 'static']) >= 40)

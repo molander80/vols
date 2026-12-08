@@ -41,7 +41,8 @@ jobs:
             'test_trash.py',
             'test_import_dedup.py',
             'test_kmz_limits.py',
-            'test_meta.py'
+            'test_meta.py',
+            'test_reports.py'
           )
           foreach ($t in $tests) {
             Write-Host "== $t =="

@@ -370,6 +370,8 @@ button,input,select{font:inherit;color:inherit}
 .modal-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
 .info-body{font-size:13px;line-height:1.55}
+.info-muted{color:var(--muted);font-size:12px}
+.info-body p{margin:0 0 8px}
 .info-row{display:flex;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
 .info-row span:first-child{color:var(--muted);min-width:130px;flex:none}
 .info-row span:last-child{word-break:break-word}
@@ -547,6 +549,7 @@ button,input,select{font:inherit;color:inherit}
             <button class="btn" id="btnToolsRename">🏷 Переименовать</button>
             <button class="btn" id="btnToolsMove">📁→ Маршруты в папку</button>
             <button class="btn" id="btnToolsTrash">🗑 Корзина удалённых</button>
+            <button class="btn" id="btnReports">📊 Отчёты PDF/Excel</button>
             <div class="side-help">Отмечайте маршруты кнопкой ◻ в строках дерева.
               «Рисовать» и «Муфта» работают кликом по карте, Esc — отмена режима.
               Правый клик по карте открывает быстрое меню.</div>
@@ -584,6 +587,26 @@ button,input,select{font:inherit;color:inherit}
 
       <div id="toastStack" class="toast-stack"></div>
 
+      <div id="reportsModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <b>📊 Отчёты</b>
+            <button class="modal-x" id="reportsClose" title="Закрыть">✕</button>
+          </div>
+          <div class="info-body">
+            <p><b>Excel</b> — полные данные: сводка, все маршруты с длиной,
+              муфты, статусы GPON и список ONU.</p>
+            <p><b>PDF</b> — краткая сводка: длина по папкам, самые длинные
+              маршруты, муфты по папкам и статусы GPON.</p>
+            <p class="info-muted">Отчёт формируется по текущим данным и
+              скачивается в папку загрузок браузера.</p>
+          </div>
+          <div class="modal-actions">
+            <button class="btn" id="reportXlsx">📊 Скачать Excel</button>
+            <button class="btn" id="reportPdf">📄 Скачать PDF</button>
+          </div>
+        </div>
+      </div>
       <div id="trashModal" class="modal hidden">
         <div class="modal-card">
           <div class="modal-head">

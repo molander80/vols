@@ -895,6 +895,42 @@ async function trashPurgeAll(){
   toast('Корзина очищена', 'success');
 }
 
+/* ==========================================================================
+   ОТЧЁТЫ — Excel и PDF
+   ========================================================================== */
+function reportsModalClose(){
+  $('reportsModal')?.classList.add('hidden');
+}
+
+async function downloadReport(url, filename){
+  try {
+    const res = await api.raw('GET', url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const blob = await res.blob();
+    const obj = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = obj;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(obj), 1000);
+    toast('Отчёт сохранён: ' + filename, 'success');
+  } catch (e){
+    notify('Не удалось сформировать отчёт: ' + e.message);
+  }
+}
+
+$('btnReports').onclick = () => {
+  editMenuToggle(false);
+  $('reportsModal').classList.remove('hidden');
+};
+$('reportsClose').onclick = reportsModalClose;
+$('reportsModal').addEventListener('click', e => {
+  if (e.target === $('reportsModal')) reportsModalClose();
+});
+$('reportXlsx').onclick = () => downloadReport('/reports/report.xlsx', 'VOLS_report.xlsx');
+$('reportPdf').onclick = () => downloadReport('/reports/summary.pdf', 'VOLS_summary.pdf');
 $('btnTrash').onclick = () => { editMenuToggle(false); trashOpen(); };
 $('trashClose').onclick = trashModalClose;
 $('trashClose2').onclick = trashModalClose;

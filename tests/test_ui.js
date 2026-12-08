@@ -31,9 +31,12 @@ const touchBlock = html.slice(html.indexOf('@media (hover: none)'));
 check('действия строк видны', /\.route-actions[^{]*\{[^}]*display:inline-flex/.test(touchBlock));
 check('крупные кнопки действий', /\.route-actions button[^{]*\{[^}]*min-height:32px/.test(touchBlock));
 check('крупные чекбоксы', /\.folder-cb[^{]*\{[^}]*width:18px/.test(touchBlock));
+console.log('3) отчёты');
+check('кнопка отчётов', html.includes('id="btnReports"'));
+check('модальное окно отчётов', html.includes('id="reportsModal"'));
 
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 9 проверок');
+console.log('\nOK: 11 проверок');
