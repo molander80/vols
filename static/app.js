@@ -260,6 +260,8 @@ const G = {
   allMarkers: [],
   searchMode: false,
   searchHighlightLayer: null,
+  searchQuery: '',
+  branchFilter: '',
   geoFiles: [],
   vgFile: '',
   editMode: null,
@@ -2951,6 +2953,7 @@ function gponBuildBranchFilter(){
     el.addEventListener('change', gponFilterChange);
   }
 
+  gponApplyTreeFilter();
   gponSyncChecks();
   gponHighlightLinkedBranches();
 }
@@ -3134,8 +3137,18 @@ function gponSyncChecks(){
 /* ==========================================================================
    GPON — SEARCH
    ========================================================================== */
-function gponSearch(q){
+function gponBranchVisible(name, q, b){
+  const value = (name || '').toLowerCase();
+  return (!q || value.includes(q)) && (!b || value.includes(b));
+}
+
+function gponApplyTreeFilter(){
   const root = $('filter-branch-list');
+  if (!root) return;
+  const q = (G.searchQuery || '').toLowerCase();
+  const b = (G.branchFilter || '').toLowerCase();
+  const active = !!(q || b);
+
   for (const group of root.querySelectorAll('.branch-group')){
     let any = false;
     for (const sub of group.querySelectorAll('.branch-subgroup')){
@@ -3143,14 +3156,14 @@ function gponSearch(q){
       for (const ss of sub.querySelectorAll('.branch-subsub')){
         let ssAny = false;
         for (const el of ss.querySelectorAll('.filter-item')){
-          const show = !q || el.dataset.branch.includes(q);
+          const show = gponBranchVisible(el.dataset.branch, q, b);
           el.style.display = show ? '' : 'none';
           if (show) any = subAny = ssAny = true;
         }
         ss.style.display = ssAny ? '' : 'none';
       }
       for (const el of sub.querySelectorAll(':scope > .branch-subgroup-list > .filter-item')){
-        const show = !q || el.dataset.branch.includes(q);
+        const show = gponBranchVisible(el.dataset.branch, q, b);
         el.style.display = show ? '' : 'none';
         if (show) any = subAny = true;
       }
@@ -3159,7 +3172,7 @@ function gponSearch(q){
     group.style.display = any ? '' : 'none';
   }
 
-  if (q){
+  if (active){
     if (!G.expandedBeforeSearch){
       G.expandedBeforeSearch = new Set(G.expandedFolders);
     }
@@ -3178,6 +3191,12 @@ function gponSearch(q){
       if (tt) tt.textContent = collapsed ? '▸' : '▾';
     });
   }
+}
+
+function gponSearch(q){
+  G.searchQuery = q || '';
+  gponApplyTreeFilter();
+  const root = $('filter-branch-list');
 
   if (G.searchHighlightLayer){ map.removeLayer(G.searchHighlightLayer); G.searchHighlightLayer = null; }
 
@@ -3727,8 +3746,8 @@ $('reset-filters').onclick = () => {
   document.querySelectorAll('#sidebarGpon .group-check, #sidebarGpon .subgroup-check, #sidebarGpon .subsub-check')
     .forEach(i => { i.checked = false; i.indeterminate = false; });
   $('filter-branch').value = '';
-  document.querySelectorAll('#filter-branch-list .filter-item, #filter-branch-list .branch-subsub, #filter-branch-list .branch-subgroup, #filter-branch-list .branch-group')
-    .forEach(el => el.style.display = '');
+  G.branchFilter = '';
+  gponApplyTreeFilter();
   gponClearBranchHighlight();
   gponApplyKmzLinkFilter();
 };
@@ -3736,6 +3755,11 @@ $('reset-filters').onclick = () => {
 /* ==========================================================================
    SEARCH / THEME / MARKERS VISIBILITY / INIT
    ========================================================================== */
+$('filter-branch').addEventListener('input', debounce(() => {
+  G.branchFilter = $('filter-branch').value.trim().toLowerCase();
+  gponApplyTreeFilter();
+}, 150));
+
 $('search').addEventListener('input', debounce(() => {
   const q = $('search').value.trim().toLowerCase();
   if (document.querySelector('.mode-switch button.active').dataset.mode === 'kmz'){

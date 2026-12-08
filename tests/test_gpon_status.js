@@ -64,8 +64,53 @@ for (const [input, expected] of cases) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  gponStatusKey(${JSON.stringify(input)}) => ${got}${ok ? '' : ` (ожидалось ${expected})`}`);
 }
 
+// --- gponBranchVisible (фильтр веток и общий поиск) ---
+const marker2 = 'function gponBranchVisible(';
+const start2 = html.indexOf(marker2);
+if (start2 === -1) {
+  console.error('gponBranchVisible not found in static/app.js');
+  process.exit(1);
+}
+
+let depth2 = 0;
+const bodyStart2 = html.indexOf('{', start2);
+let end2 = -1;
+for (let j = bodyStart2; j < html.length; j++) {
+  if (html[j] === '{') depth2++;
+  else if (html[j] === '}') {
+    depth2--;
+    if (depth2 === 0) { end2 = j; break; }
+  }
+}
+if (end2 === -1) {
+  console.error('could not locate end of gponBranchVisible body');
+  process.exit(1);
+}
+
+const gponBranchVisible = new Function(
+  'name', 'q', 'b', html.slice(bodyStart2 + 1, end2));
+
+const filterCases = [
+  [['bdcom-sla2/GPON0/3', '', ''], true],
+  [['bdcom-sla2/GPON0/3', 'bdcom', ''], true],
+  [['bdcom-sla2/GPON0/3', 'xyz', ''], false],
+  [['bdcom-sla2/GPON0/3', '', 'gpon0'], true],
+  [['bdcom-sla2/GPON0/3', '', 'gpon1'], false],
+  [['bdcom-sla2/GPON0/3', 'bdcom', 'gpon0/3'], true],
+  [['bdcom-sla2/GPON0/3', 'bdcom', 'slav'], false],
+  [['BDCOM-SLA2/GPON0/3', 'bdcom', ''], true],
+  [['', '', ''], true],
+];
+
+for (const [args, expected] of filterCases) {
+  const got = gponBranchVisible(...args);
+  const ok = got === expected;
+  if (!ok) failed++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  gponBranchVisible(${JSON.stringify(args)}) => ${got}${ok ? '' : ` (ожидалось ${expected})`}`);
+}
+
 if (failed) {
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log(`\nOK: ${cases.length} проверок`);
+console.log(`\nOK: ${cases.length + filterCases.length} проверок`);
