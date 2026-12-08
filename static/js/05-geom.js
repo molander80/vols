@@ -330,16 +330,7 @@ async function kmzGeomSave(){
   const segments = ed.segments.map(seg => seg.map(p => [p[0], p[1]]));
 
   try {
-    const res = await fetch(`/route/${ed.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ segments }),
-    });
-    if (!res.ok){
-      const err = await res.json().catch(() => ({}));
-      notify('Не удалось сохранить маршрут: ' + (err.error || res.status));
-      return;
-    }
+    await api.patch(`/route/${ed.id}`, { segments });
   } catch (e){
     notify('Не удалось сохранить маршрут: ' + e.message);
     return;
@@ -479,15 +470,7 @@ async function kmzGeomUndoLastSave(){
   }
   if (!u || !r) return;
   try {
-    const res = await fetch(`/route/${u.id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ segments: u.segments }),
-    });
-    if (!res.ok){
-      notify('Не удалось отменить: ' + res.status);
-      return;
-    }
+    await api.patch(`/route/${u.id}`, { segments: u.segments });
   } catch (e){
     notify('Не удалось отменить: ' + e.message);
     return;

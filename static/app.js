@@ -31,7 +31,7 @@ $('btnMarkersVis').onclick = () => gponSetMarkersVisible(!G.markersVisible);
 
 async function loadVersion(){
   try {
-    const data = await (await fetch('/version')).json();
+    const data = await api.get('/version');
     const el = $('appVersion');
     if (el){
       el.textContent = 'v' + data.version;

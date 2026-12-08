@@ -62,6 +62,7 @@ jobs:
             'test_colors.js',
             'test_upload.js',
             'test_toast.js',
+            'test_api.js',
             'test_ui.js'
           )
           foreach ($t in $tests) {

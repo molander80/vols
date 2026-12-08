@@ -211,11 +211,7 @@ function closureMakeFolderRow(node, pathStr){
     const sub = prompt('Имя подпапки муфт:');
     if (!sub || !sub.trim()) return;
     try {
-      await fetch('/closures/folders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: `${pathStr}/${sub.trim()}` }),
-      });
+      await api.post('/closures/folders', { path: `${pathStr}/${sub.trim()}` });
     } catch (err){ console.warn('closure folder add failed', err); }
     closureExpandFolder(`${pathStr}/${sub.trim()}`);
     await closuresLoad();
@@ -227,11 +223,7 @@ function closureMakeFolderRow(node, pathStr){
       title: 'Удаление папки муфт', danger: true,
     })) return;
     try {
-      await fetch('/closures/folders', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: pathStr }),
-      });
+      await api.delete('/closures/folders', { path: pathStr });
     } catch (err){ console.warn('closure folder delete failed', err); }
     await closuresLoad();
   };
@@ -309,11 +301,7 @@ function kmzBuildClosureRow(c){
     if (!nn || !nn.trim()) return;
     c.name = nn.trim();
     try {
-      await fetch(`/closures/${c.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: c.name }),
-      });
+      await api.patch(`/closures/${c.id}`, { name: c.name });
     } catch (err){ console.warn('closure rename failed', err); }
     closuresRender();
     kmzRenderTree();
@@ -324,7 +312,7 @@ function kmzBuildClosureRow(c){
     if (!await uiConfirm(`Удалить муфту "${c.name}"?`, {
       title: 'Удаление муфты', danger: true,
     })) return;
-    try { await fetch(`/closures/${c.id}`, { method: 'DELETE' }); }
+    try { await api.delete(`/closures/${c.id}`); }
     catch (err){ console.warn('closure delete failed', err); }
     K.closures = K.closures.filter(x => x.id !== c.id);
     closuresRender();
@@ -338,11 +326,7 @@ function kmzBuildClosureRow(c){
 
 async function closureFolderRename(oldPath, newPath){
   try {
-    await fetch('/closures/folders/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old: oldPath, new: newPath }),
-    });
+    await api.post('/closures/folders/rename', { old: oldPath, new: newPath });
   } catch (e){ console.warn('closure folder rename failed', e); }
   await closuresLoad();
 }
@@ -370,11 +354,7 @@ async function closureFolderDrop(e){
     const c = K.closures.find(x => x.id === payload.id);
     if (!c) return;
     try {
-      await fetch(`/closures/${c.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ folder: target }),
-      });
+      await api.patch(`/closures/${c.id}`, { folder: target });
     } catch (err){ console.warn('closure move failed', err); }
     if (target) closureExpandFolder(target);
     await closuresLoad();
@@ -401,11 +381,7 @@ function closuresAddMarker(c){
     c.lat = ll.lat;
     c.lng = ll.lng;
     try {
-      await fetch(`/closures/${c.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lat: c.lat, lng: c.lng }),
-      });
+      await api.patch(`/closures/${c.id}`, { lat: c.lat, lng: c.lng });
     } catch (e){ console.warn('closure move failed', e); }
     closuresRender();
   });
@@ -422,11 +398,7 @@ function closuresAddMarker(c){
         if (!nn || !nn.trim()) return;
         c.name = nn.trim();
         try {
-          await fetch(`/closures/${c.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name: c.name }),
-          });
+          await api.patch(`/closures/${c.id}`, { name: c.name });
         } catch (e){ console.warn('closure rename failed', e); }
         marker.closePopup();
         closuresRender();
@@ -438,11 +410,7 @@ function closuresAddMarker(c){
         c.lng = old.lng;
         K.closureUndo.delete(c.id);
         try {
-          await fetch(`/closures/${c.id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lat: c.lat, lng: c.lng }),
-          });
+          await api.patch(`/closures/${c.id}`, { lat: c.lat, lng: c.lng });
         } catch (err){ console.warn('closure undo failed', err); }
         marker.closePopup();
         closuresRender();
@@ -450,7 +418,7 @@ function closuresAddMarker(c){
         if (!await uiConfirm(`Удалить муфту "${c.name}"?`, {
       title: 'Удаление муфты', danger: true,
     })) return;
-        try { await fetch(`/closures/${c.id}`, { method: 'DELETE' }); }
+        try { await api.delete(`/closures/${c.id}`); }
         catch (e){ console.warn('closure delete failed', e); }
         K.closures = K.closures.filter(x => x.id !== c.id);
         K.closureUndo.delete(c.id);
@@ -465,10 +433,9 @@ function closuresAddMarker(c){
 
 async function closuresLoad(){
   try {
-    const res = await fetch('/closures');
-    K.closures = await res.json();
+    K.closures = await api.get('/closures');
     try {
-      const folders = await (await fetch('/closures/folders')).json();
+      const folders = await api.get('/closures/folders');
       K.closureFolders = new Set(folders);
     } catch (_){ K.closureFolders = new Set(); }
     closuresRender();
@@ -514,24 +481,15 @@ async function closureAddAt(latlng){
   const name = prompt('Название муфты:', def);
   if (name === null) return;
 
-  let res;
+  let data;
   try {
-    res = await fetch('/closures', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: (name || '').trim() || def,
-        lat: latlng.lat,
-        lng: latlng.lng,
-      }),
+    data = await api.post('/closures', {
+      name: (name || '').trim() || def,
+      lat: latlng.lat,
+      lng: latlng.lng,
     });
   } catch (e){
     notify('Не удалось добавить муфту: ' + e.message);
-    return;
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok){
-    notify('Не удалось добавить муфту: ' + (data.error || res.status));
     return;
   }
   K.closures.push(data);

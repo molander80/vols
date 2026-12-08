@@ -96,20 +96,14 @@ function gponStatusKey(s){
    GPON — SAVE / LOAD
    ========================================================================== */
 const gponSaveGeo = () =>
-  fetch('/gpon/geo', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ geo: Object.fromEntries(G.geo), geoFiles: G.geoFiles }),
-  }).catch(e => console.warn('gpon geo save failed', e));
+  api.post('/gpon/geo', { geo: Object.fromEntries(G.geo), geoFiles: G.geoFiles }).catch(e => console.warn('gpon geo save failed', e));
 
 const gponSaveOnus = () =>
-  fetch('/gpon/onus', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ onus: G.onus, vgFile: G.vgFile }),
-  }).catch(e => console.warn('gpon onus save failed', e));
+  api.post('/gpon/onus', { onus: G.onus, vgFile: G.vgFile }).catch(e => console.warn('gpon onus save failed', e));
 
 async function gponLoadState(){
   try {
-    const data = await (await fetch('/gpon/state')).json();
+    const data = await api.get('/gpon/state');
     if (!(data.geo && Object.keys(data.geo).length) && !data.onus?.length) return false;
 
     G.geo = new Map(Object.entries(data.geo || {}));
@@ -187,7 +181,7 @@ async function gponClearState(){
   $('diag').textContent = 'Загрузите Excel (geo*.xlsx) и vgroups.csv.';
   gponUpdateStats();
 
-  try { await fetch('/gpon/state', { method: 'DELETE' }); }
+  try { await api.delete('/gpon/state'); }
   catch(e){ console.warn('gpon state delete failed', e); }
 }
 
@@ -448,12 +442,7 @@ async function gponSaveEditedMarker(marker){
   G.geo.set(key, { lat: newLat, lng: newLng, address: o.address });
 
   try {
-    const res = await fetch('/gpon/geo/point', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ addr: key, lat: newLat, lng: newLng, address: o.address }),
-    });
-    if (!res.ok) console.warn('server returned', res.status);
+    await api.post('/gpon/geo/point', { addr: key, lat: newLat, lng: newLng, address: o.address });
   } catch(e){ console.warn('save geo point failed', e); }
 
   marker.dragging?.disable();
@@ -511,10 +500,7 @@ function gponHandleMapClickForSet(latlng){
   const key = gponGeoKeyForOnu(o);
   G.geo.set(key, { lat: latlng.lat, lng: latlng.lng, address: o.address });
 
-  fetch('/gpon/geo/point', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ addr: key, lat: latlng.lat, lng: latlng.lng, address: o.address }),
-  }).catch(e => console.warn('save geo point failed', e));
+  api.post('/gpon/geo/point', { addr: key, lat: latlng.lat, lng: latlng.lng, address: o.address }).catch(e => console.warn('save geo point failed', e));
 
   G.editMode = null;
   gponHideEditHint();

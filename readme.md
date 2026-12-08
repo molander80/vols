@@ -4,7 +4,7 @@
 карта, дерево маршрутов KMZ/KML, метки ONU по адресам. Работает офлайн, данные
 хранит на диске рядом с `.exe`, в интернет ходит только за тайлами карты.
 
-- Бэкенд: Flask, один файл [`app.py`](app.py)
+- Бэкенд: Flask, [`app.py`](app.py) с шестью blueprints (pages, kmz, closures, state, gpon, maps)
 - Фронтенд: [`templates/index.html`](templates/index.html) + модули [`static/js/`](static/js) + [`static/app.js`](static/app.js) (инициализация), без сборщика
 - Библиотеки (Leaflet, markercluster, XLSX) лежат в [`static/`](static) и раздаются локально
 - Сборка: PyInstaller onefile → `dist\app.exe`
@@ -13,6 +13,7 @@
 
 | Файл | Ответственность |
 |---|---|
+| `static/js/00-api.js` | единый API-клиент: `api.get/post/patch/delete/raw`, `ApiError` |
 | `static/js/01-core.js` | константы, состояние `K`/`G`, карта, режимы, онлайн- и офлайн-карты |
 | `static/js/02-kmz-tree.js` | слои маршрутов, дерево, фильтры, drag&drop, API загрузки |
 | `static/js/03-draw.js` | рисование маршрута отрезками |
@@ -21,6 +22,8 @@
 | `static/js/06-gpon.js` | парсинг и отображение GPON |
 | `static/js/07-ui-events.js` | обработчики, меню, тосты, корзина, прогресс загрузки |
 | `static/app.js` | поиск/тема и инициализация приложения |
+
+Все запросы идут через `00-api.js`; прямых `fetch` в остальных модулях нет.
 
 Порядок подключения в `index.html` фиксирован: это классические скрипты без
 `import/export`, они делят общий глобальный контекст.

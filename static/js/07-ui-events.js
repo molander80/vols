@@ -184,20 +184,10 @@ $('btnMerge').onclick = async () => {
   const name = prompt('Название объединённого маршрута:', first ? first.name : 'Объединённый маршрут');
   if (name === null) return;
 
-  let res;
   try {
-    res = await fetch('/merge', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, name: (name || '').trim() || 'Объединённый маршрут' }),
-    });
+    await api.post('/merge', { ids, name: (name || '').trim() || 'Объединённый маршрут' });
   } catch (e){
     notify('Не удалось объединить: ' + e.message);
-    return;
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok){
-    notify('Не удалось объединить: ' + (data.error || res.status));
     return;
   }
   K.mergeMarked.clear();
@@ -273,20 +263,11 @@ $('btnRenameMask').onclick = async () => {
     .sort((a, b) => `${a.folder || ''}|${a.name || ''}`.localeCompare(`${b.folder || ''}|${b.name || ''}`, 'ru'))
     .map(r => r.id);
 
-  let res;
+  let data;
   try {
-    res = await fetch('/routes/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: ordered, template }),
-    });
+    data = await api.post('/routes/rename', { ids: ordered, template });
   } catch (e){
     notify('Не удалось переименовать: ' + e.message);
-    return;
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok){
-    notify('Не удалось переименовать: ' + (data.error || res.status));
     return;
   }
   K.mergeMarked.clear();
@@ -317,10 +298,10 @@ $('btnExport').onclick = async () => {
   const grp = await uiConfirm('Группировать по ветвям?', {
     title: 'Экспорт KMZ', ok: 'Группировать', cancel: 'Без группировки',
   });
-  const res = await fetch('/export', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids, group_by_branch: grp }),
+  const res = await api.raw('POST', '/export', {
+    body: { ids, group_by_branch: grp },
   });
+  if (!res.ok){ notify('Не удалось экспортировать: HTTP ' + res.status); return; }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -344,9 +325,8 @@ $('btnExportTree').onclick = async () => {
   btn.textContent = '⏳ Собираю…';
 
   try {
-    const res = await fetch('/export_tree', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ only_visible: onlyVisible }),
+    const res = await api.raw('POST', '/export_tree', {
+      body: { only_visible: onlyVisible },
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const blob = await res.blob();
@@ -875,7 +855,7 @@ function renderTrash(items){
 async function trashOpen(){
   let data = {};
   try {
-    data = await (await fetch('/trash')).json();
+    data = await api.get('/trash');
   } catch (e){
     notify('Не удалось открыть корзину: ' + e.message);
     return;
@@ -885,20 +865,11 @@ async function trashOpen(){
 }
 
 async function trashRestore(tids){
-  let res, data = {};
+  let data = {};
   try {
-    res = await fetch('/trash/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tids }),
-    });
-    data = await res.json().catch(() => ({}));
+    data = await api.post('/trash/restore', { tids });
   } catch (e){
     notify('Не удалось восстановить: ' + e.message);
-    return;
-  }
-  if (!res.ok){
-    notify('Не удалось восстановить: ' + (data.error || res.status));
     return;
   }
   await kmzLoadRoutes();
@@ -914,20 +885,10 @@ async function trashPurgeAll(){
       `Очистить корзину (${__trashItems.length})? Восстановить удалённое будет нельзя.`,
       { title: 'Очистка корзины', ok: 'Очистить', danger: true })) return;
 
-  let res, data = {};
   try {
-    res = await fetch('/trash', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    });
-    data = await res.json().catch(() => ({}));
+    await api.delete('/trash', {});
   } catch (e){
     notify('Не удалось очистить: ' + e.message);
-    return;
-  }
-  if (!res.ok){
-    notify('Не удалось очистить: ' + (data.error || res.status));
     return;
   }
   await trashOpen();
@@ -1084,20 +1045,11 @@ $('btnClosureBulkDelete').onclick = async () => {
     title: 'Удаление муфт', danger: true,
   })) return;
 
-  let res, data = {};
+  let data = {};
   try {
-    res = await fetch('/closures/delete', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids }),
-    });
-    data = await res.json().catch(() => ({}));
+    data = await api.post('/closures/delete', { ids });
   } catch (e){
     notify('Не удалось удалить: ' + e.message);
-    return;
-  }
-  if (!res.ok){
-    notify('Не удалось удалить: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();
@@ -1118,20 +1070,11 @@ $('btnClosureBulkRename').onclick = async () => {
       .localeCompare(`${b.folder || ''}|${b.name || ''}`, 'ru'))
     .map(c => c.id);
 
-  let res, data = {};
+  let data = {};
   try {
-    res = await fetch('/closures/rename', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: ordered, template: tpl.trim() }),
-    });
-    data = await res.json().catch(() => ({}));
+    data = await api.post('/closures/rename', { ids: ordered, template: tpl.trim() });
   } catch (e){
     notify('Не удалось переименовать: ' + e.message);
-    return;
-  }
-  if (!res.ok){
-    notify('Не удалось переименовать: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();
@@ -1168,20 +1111,11 @@ async function moveClosuresToFolder(){
   const target = folder.trim().replace(/^\/+|\/+$/g, '');
   if (!target) return;
 
-  let res;
+  let data = {};
   try {
-    res = await fetch('/closures/move', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, folder: target }),
-    });
+    data = await api.post('/closures/move', { ids, folder: target });
   } catch (e){
     notify('Не удалось перенести: ' + e.message);
-    return;
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok){
-    notify('Не удалось перенести: ' + (data.error || res.status));
     return;
   }
   K.closureMarked.clear();

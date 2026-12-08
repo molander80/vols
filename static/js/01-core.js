@@ -30,19 +30,13 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 const stripBOM = s => s.charCodeAt(0) === 0xFEFF ? s.slice(1) : s;
 
 const patchRoute = (id, patch) =>
-  fetch(`/route/${id}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(patch),
-  }).catch(err => console.error('PATCH failed', id, err));
+  api.patch(`/route/${id}`, patch)
+    .catch(err => console.error('PATCH failed', id, err));
 
 const patchRoutesBulk = (ids, patch) => {
   if (!ids || !ids.length) return Promise.resolve();
-  return fetch('/routes/bulk', {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids, patch }),
-  }).catch(err => console.warn('bulk patch failed', err));
+  return api.patch('/routes/bulk', { ids, patch })
+    .catch(err => console.warn('bulk patch failed', err));
 };
 
 
@@ -125,7 +119,7 @@ function mapsRenderMenu(){
         title: 'Удаление карты', danger: true,
       })) return;
       try {
-        await fetch(`/maps/${encodeURIComponent(m.file)}`, { method: 'DELETE' });
+        await api.delete(`/maps/${encodeURIComponent(m.file)}`);
       } catch (err){ console.warn('map delete failed', err); }
       if (K.baseSel?.kind === 'local' && K.baseSel.name === m.file){
         mapsSetBase('online', 'OSM DE');
@@ -168,8 +162,7 @@ function mapsSetBase(kind, name){
 
 async function mapsLoad(){
   try {
-    const res = await fetch('/maps');
-    K.localMaps = await res.json();
+    K.localMaps = await api.get('/maps');
   } catch (e){
     K.localMaps = [];
   }
@@ -219,11 +212,7 @@ $('mapFileInput').onchange = async () => {
 
 
 const createRoute = (payload) =>
-  fetch('/routes', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).then(r => r.json()).catch(err => {
+  api.post('/routes', payload).catch(err => {
     console.warn('create route failed', err);
     return null;
   });

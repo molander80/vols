@@ -4,6 +4,8 @@ KMZ + GPON Viewer — Flask-сервер.
 Один файл state.json для маршрутов (KMZ) и один gpon_state.json
 для geo + onus. Обе записи — с ленивым сохранением (debounce 0.8 с).
 """
+from __future__ import annotations
+
 import atexit
 import copy
 from datetime import datetime, timedelta, timezone
@@ -23,7 +25,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
-from flask import Flask, jsonify, render_template, request, send_file, Response
+from flask import Blueprint, Flask, jsonify, render_template, request, send_file, Response
+from typing import Any
 import sqlite3
 import simplekml
 import sys
@@ -80,6 +83,14 @@ app.config['MAX_CONTENT_LENGTH'] = 2 * 1024 * 1024 * 1024  # 2 ГБ (KMZ и .mbt
 # Кириллица в JSON без \uXXXX: /gpon/state отдаёт мегабайты адресов,
 # экранирование раздувало ответ примерно в 2.2 раза
 app.json.ensure_ascii = False
+
+# Группы маршрутов: раньше это были отдельные секции в одном файле.
+pages_bp = Blueprint('pages', __name__)
+kmz_bp = Blueprint('kmz', __name__)
+closures_bp = Blueprint('closures', __name__)
+state_bp = Blueprint('state', __name__)
+gpon_bp = Blueprint('gpon', __name__)
+maps_bp = Blueprint('maps', __name__)
 
 
 @app.before_request
@@ -402,7 +413,7 @@ class RoutesStore:
         self.saver = DebouncedSaver(STATE_FILE, self._payload)
 
     # --- payload ---
-    def _payload(self):
+    def _payload(self) -> dict[str, Any]:
         with self._lock:
             # глубокая копия: json.dump идёт уже без лока, а маршруты
             # может править параллельный запрос
@@ -419,7 +430,7 @@ class RoutesStore:
                 ),
             }
 
-    def load(self):
+    def load(self) -> None:
         if not os.path.exists(STATE_FILE):
             return
         try:
@@ -507,15 +518,15 @@ class RoutesStore:
     def touch(self):
         self.saver.mark_dirty()
 
-    def all(self):
+    def all(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(self.routes.values())
 
-    def get(self, rid):
+    def get(self, rid) -> dict[str, Any] | None:
         with self._lock:
             return self.routes.get(rid)
 
-    def new_id(self):
+    def new_id(self) -> int:
         with self._lock:
             rid = self._next_id
             self._next_id += 1
@@ -654,7 +665,7 @@ class RoutesStore:
             return before - len(self.trash)
 
     # --- муфты (точки) ---
-    def closures_list(self):
+    def closures_list(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(self.closures.values())
 
@@ -849,7 +860,7 @@ class GponStore:
         self.vg_file = None
         self.saver = DebouncedSaver(GPON_FILE, self._payload)
 
-    def _payload(self):
+    def _payload(self) -> dict[str, Any]:
         with self._lock:
             return {
                 'geo': self.geo,
@@ -858,7 +869,7 @@ class GponStore:
                 'vgFile': self.vg_file,
             }
 
-    def load(self):
+    def load(self) -> None:
         self.reset()
         if not os.path.exists(GPON_FILE):
             return
@@ -1124,13 +1135,13 @@ def _write_route_kmz_to_file(r: dict, path: str):
 
 # ============================ Routes API ============================
 
-@app.route('/')
-def index():
+@pages_bp.route('/')
+def index() -> Any:
     return render_template('index.html')
 
 
-@app.route('/version')
-def version_route():
+@pages_bp.route('/version')
+def version_route() -> Any:
     return jsonify({
         'name': 'VOLS — KMZ + GPON Viewer',
         'version': APP_VERSION,
@@ -1152,8 +1163,8 @@ def _route_signature(name: str, segments) -> str:
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()
 
 
-@app.route('/upload', methods=['POST'])
-def upload():
+@kmz_bp.route('/upload', methods=['POST'])
+def upload() -> Any:
     files = request.files.getlist('files[]')
     paths = request.form.getlist('paths[]')
     added = 0
@@ -1211,8 +1222,8 @@ def upload():
     return jsonify({'added': added, 'skipped': skipped})
 
 
-@app.route('/routes')
-def routes_list():
+@kmz_bp.route('/routes')
+def routes_list() -> Any:
     return jsonify(_routes.all())
 
 
@@ -1266,8 +1277,8 @@ def _validate_segments(segments):
     return clean, None
 
 
-@app.route('/routes', methods=['POST'])
-def routes_create():
+@kmz_bp.route('/routes', methods=['POST'])
+def routes_create() -> Any:
     """Создаёт маршрут, нарисованный на карте."""
     data = request.get_json(silent=True) or {}
     name = (data.get('name') or '').strip() or 'Новый маршрут'
@@ -1300,8 +1311,8 @@ def routes_create():
     return jsonify(route), 201
 
 
-@app.route('/route/<int:rid>', methods=['PATCH'])
-def patch_route(rid):
+@kmz_bp.route('/route/<int:rid>', methods=['PATCH'])
+def patch_route(rid) -> Any:
     data = request.get_json() or {}
     if 'segments' in data:
         segments, error = _validate_segments(data['segments'])
@@ -1321,8 +1332,8 @@ def patch_route(rid):
     return jsonify(r)
 
 
-@app.route('/routes/bulk', methods=['PATCH'])
-def patch_routes_bulk():
+@kmz_bp.route('/routes/bulk', methods=['PATCH'])
+def patch_routes_bulk() -> Any:
     data = request.get_json(silent=True) or {}
     ids = data.get('ids', [])
     patch = data.get('patch', {})
@@ -1351,8 +1362,8 @@ def patch_routes_bulk():
     return jsonify({'ok': True, 'applied': applied, 'ids': updated})
 
 
-@app.route('/routes/rename', methods=['POST'])
-def rename_routes():
+@kmz_bp.route('/routes/rename', methods=['POST'])
+def rename_routes() -> Any:
     """Массовое переименование по шаблону: '#' заменяется на номер по порядку."""
     data = request.get_json() or {}
     ids = data.get('ids')
@@ -1386,8 +1397,8 @@ def rename_routes():
     return jsonify({'ok': True, 'renamed': renamed})
 
 
-@app.route('/routes/bulk', methods=['DELETE'])
-def delete_routes_bulk():
+@kmz_bp.route('/routes/bulk', methods=['DELETE'])
+def delete_routes_bulk() -> Any:
     data = request.get_json(silent=True) or {}
     ids = data.get('ids', [])
     if not isinstance(ids, list):
@@ -1407,8 +1418,8 @@ def delete_routes_bulk():
     return jsonify({'ok': True, 'removed': removed})
 
 
-@app.route('/route/<int:rid>', methods=['DELETE'])
-def delete_route(rid):
+@kmz_bp.route('/route/<int:rid>', methods=['DELETE'])
+def delete_route(rid) -> Any:
     if _routes.trash_route(rid) is not None:
         _routes.touch()
     return jsonify({'ok': True})
@@ -1427,13 +1438,13 @@ def _validate_closure(data):
     return (name, lat, lng), None
 
 
-@app.route('/closures', methods=['GET'])
-def closures_list_route():
+@closures_bp.route('/closures', methods=['GET'])
+def closures_list_route() -> Any:
     return jsonify(_routes.closures_list())
 
 
-@app.route('/closures', methods=['POST'])
-def closure_create():
+@closures_bp.route('/closures', methods=['POST'])
+def closure_create() -> Any:
     data = request.get_json() or {}
     parsed, error = _validate_closure(data)
     if error:
@@ -1447,8 +1458,8 @@ def closure_create():
     return jsonify(closure), 201
 
 
-@app.route('/closures/<int:cid>', methods=['PATCH'])
-def closure_update(cid):
+@closures_bp.route('/closures/<int:cid>', methods=['PATCH'])
+def closure_update(cid) -> Any:
     current = _routes.closure_get(cid)
     if not current:
         return jsonify({'error': 'not found'}), 404
@@ -1474,15 +1485,15 @@ def closure_update(cid):
     return jsonify(closure)
 
 
-@app.route('/closures/<int:cid>', methods=['DELETE'])
-def closure_delete(cid):
+@closures_bp.route('/closures/<int:cid>', methods=['DELETE'])
+def closure_delete(cid) -> Any:
     if _routes.trash_closure(cid) is not None:
         _routes.touch()
     return jsonify({'ok': True})
 
 
-@app.route('/closures/move', methods=['POST'])
-def closures_move():
+@closures_bp.route('/closures/move', methods=['POST'])
+def closures_move() -> Any:
     data = request.get_json() or {}
     ids = data.get('ids')
     folder = data.get('folder')
@@ -1506,8 +1517,8 @@ def closures_move():
     return jsonify({'ok': True, 'moved': moved, 'folder': target})
 
 
-@app.route('/closures/delete', methods=['POST'])
-def closures_delete():
+@closures_bp.route('/closures/delete', methods=['POST'])
+def closures_delete() -> Any:
     data = request.get_json() or {}
     ids = data.get('ids')
     if not isinstance(ids, list):
@@ -1531,14 +1542,14 @@ def closures_delete():
     return jsonify({'ok': True, 'deleted': deleted})
 
 
-@app.route('/trash', methods=['GET'])
-def trash_list_route():
+@state_bp.route('/trash', methods=['GET'])
+def trash_list_route() -> Any:
     items = _routes.trash_list()
     return jsonify({'items': items, 'count': len(items)})
 
 
-@app.route('/trash/restore', methods=['POST'])
-def trash_restore_route():
+@state_bp.route('/trash/restore', methods=['POST'])
+def trash_restore_route() -> Any:
     data = request.get_json(silent=True) or {}
     tids = data.get('tids')
     if tids is not None and not isinstance(tids, list):
@@ -1555,8 +1566,8 @@ def trash_restore_route():
     return jsonify({'ok': True, 'routes': routes, 'closures': closures})
 
 
-@app.route('/trash', methods=['DELETE'])
-def trash_purge_route():
+@state_bp.route('/trash', methods=['DELETE'])
+def trash_purge_route() -> Any:
     data = request.get_json(silent=True) or {}
     tids = data.get('tids')
     if tids is not None and not isinstance(tids, list):
@@ -1573,8 +1584,8 @@ def trash_purge_route():
     return jsonify({'ok': True, 'purged': purged})
 
 
-@app.route('/closures/rename', methods=['POST'])
-def closures_rename():
+@closures_bp.route('/closures/rename', methods=['POST'])
+def closures_rename() -> Any:
     """Массовое переименование муфт: '#' заменяется на номер по порядку."""
     data = request.get_json() or {}
     ids = data.get('ids')
@@ -1607,13 +1618,13 @@ def closures_rename():
     return jsonify({'ok': True, 'renamed': renamed})
 
 
-@app.route('/closures/folders', methods=['GET'])
-def closure_folders_list_route():
+@closures_bp.route('/closures/folders', methods=['GET'])
+def closure_folders_list_route() -> Any:
     return jsonify(_routes.closure_folders_list())
 
 
-@app.route('/closures/folders', methods=['POST'])
-def closure_folder_create():
+@closures_bp.route('/closures/folders', methods=['POST'])
+def closure_folder_create() -> Any:
     data = request.get_json() or {}
     path = (data.get('path') or '').strip().strip('/')
     if not path:
@@ -1623,8 +1634,8 @@ def closure_folder_create():
     return jsonify({'ok': True, 'folders': _routes.closure_folders_list()})
 
 
-@app.route('/closures/folders', methods=['DELETE'])
-def closure_folder_remove():
+@closures_bp.route('/closures/folders', methods=['DELETE'])
+def closure_folder_remove() -> Any:
     data = request.get_json() or {}
     path = (data.get('path') or '').strip().strip('/')
     if not path:
@@ -1634,8 +1645,8 @@ def closure_folder_remove():
     return jsonify({'ok': True, 'moved': moved, 'folders': _routes.closure_folders_list()})
 
 
-@app.route('/closures/folders/rename', methods=['POST'])
-def closure_folder_rename_route():
+@closures_bp.route('/closures/folders/rename', methods=['POST'])
+def closure_folder_rename_route() -> Any:
     data = request.get_json() or {}
     old = (data.get('old') or '').strip().strip('/')
     new = (data.get('new') or '').strip().strip('/')
@@ -1649,8 +1660,8 @@ def closure_folder_rename_route():
                     'folders': _routes.closure_folders_list()})
 
 
-@app.route('/merge', methods=['POST'])
-def merge():
+@kmz_bp.route('/merge', methods=['POST'])
+def merge() -> Any:
     data = request.get_json() or {}
     name = (data.get('name') or '').strip() or 'Объединённый маршрут'
     raw_ids = data.get('ids')
@@ -1694,8 +1705,8 @@ def merge():
     return jsonify(_routes.get(rid)), 201
 
 
-@app.route('/export', methods=['POST'])
-def export():
+@kmz_bp.route('/export', methods=['POST'])
+def export() -> Any:
     data = request.get_json() or {}
     ids = data.get('ids', [])
     group_by_branch = bool(data.get('group_by_branch'))
@@ -1746,8 +1757,8 @@ def export():
     )
 
 
-@app.route('/export_tree', methods=['POST'])
-def export_tree():
+@kmz_bp.route('/export_tree', methods=['POST'])
+def export_tree() -> Any:
     data = request.get_json(silent=True) or {}
     only_visible = bool(data.get('only_visible'))
 
@@ -1798,13 +1809,13 @@ def export_tree():
 
 # ============================ Folders API ============================
 
-@app.route('/folders', methods=['GET'])
-def folders_get():
+@kmz_bp.route('/folders', methods=['GET'])
+def folders_get() -> Any:
     return jsonify(_routes.folders_list())
 
 
-@app.route('/folders', methods=['POST'])
-def folders_add():
+@kmz_bp.route('/folders', methods=['POST'])
+def folders_add() -> Any:
     data = request.get_json() or {}
     path = (data.get('path') or '').strip().strip('/')
     if not path:
@@ -1814,8 +1825,8 @@ def folders_add():
     return jsonify({'ok': True, 'folders': _routes.folders_list()})
 
 
-@app.route('/folders', methods=['DELETE'])
-def folders_delete():
+@kmz_bp.route('/folders', methods=['DELETE'])
+def folders_delete() -> Any:
     data = request.get_json() or {}
     path = (data.get('path') or '').strip().strip('/')
     if not path:
@@ -1825,8 +1836,8 @@ def folders_delete():
     return jsonify({'ok': True, 'folders': _routes.folders_list()})
 
 
-@app.route('/folders/rename', methods=['POST'])
-def folders_rename():
+@kmz_bp.route('/folders/rename', methods=['POST'])
+def folders_rename() -> Any:
     data = request.get_json() or {}
     old = (data.get('old') or '').strip().strip('/')
     new = (data.get('new') or '').strip().strip('/')
@@ -1837,8 +1848,8 @@ def folders_rename():
     return jsonify({'ok': True, 'folders': _routes.folders_list()})
 
 
-@app.route('/folders/move', methods=['POST'])
-def folders_move():
+@kmz_bp.route('/folders/move', methods=['POST'])
+def folders_move() -> Any:
     """Переносит папку со всем содержимым одним запросом вместо N+1 PATCH."""
     data = request.get_json(silent=True) or {}
     old = (data.get('old') or '').strip().strip('/')
@@ -2158,16 +2169,16 @@ def _validate_gpon_state(payload: dict):
 
 # ============================ KMZ state export/import ============================
 
-@app.route('/state/export', methods=['GET'])
-def state_export():
+@state_bp.route('/state/export', methods=['GET'])
+def state_export() -> Any:
     if not os.path.exists(STATE_FILE):
         return jsonify({'routes': [], 'customFolders': [], 'next_id': 1})
     return send_file(STATE_FILE, mimetype='application/json',
                      as_attachment=True, download_name='state.json')
 
 
-@app.route('/state/import', methods=['POST'])
-def state_import():
+@state_bp.route('/state/import', methods=['POST'])
+def state_import() -> Any:
     payload, error = _json_upload_payload()
     if error:
         return error
@@ -2191,8 +2202,8 @@ def state_import():
 
 # ============================ GPON API ============================
 
-@app.route('/gpon/geo', methods=['POST'])
-def gpon_geo_save():
+@gpon_bp.route('/gpon/geo', methods=['POST'])
+def gpon_geo_save() -> Any:
     data = request.get_json(silent=True) or {}
     if not isinstance(data.get('geo'), dict):
         return jsonify({'error': 'geo must be dict'}), 400
@@ -2202,8 +2213,8 @@ def gpon_geo_save():
     return jsonify({'ok': True, 'geo': len(_gpon.geo)})
 
 
-@app.route('/gpon/onus', methods=['POST'])
-def gpon_onus_save():
+@gpon_bp.route('/gpon/onus', methods=['POST'])
+def gpon_onus_save() -> Any:
     data = request.get_json(silent=True) or {}
     if not isinstance(data.get('onus'), list):
         return jsonify({'error': 'onus must be list'}), 400
@@ -2213,8 +2224,8 @@ def gpon_onus_save():
     return jsonify({'ok': True, 'onus': len(_gpon.onus)})
 
 
-@app.route('/gpon/geo/point', methods=['POST'])
-def gpon_geo_point_edit():
+@gpon_bp.route('/gpon/geo/point', methods=['POST'])
+def gpon_geo_point_edit() -> Any:
     data = request.get_json(silent=True) or {}
     addr = (data.get('addr') or '').strip()
     if not addr:
@@ -2231,13 +2242,13 @@ def gpon_geo_point_edit():
     return jsonify({'ok': True, 'addr': addr, 'lat': lat, 'lng': lng})
 
 
-@app.route('/gpon/state', methods=['GET'])
-def gpon_state_get():
+@gpon_bp.route('/gpon/state', methods=['GET'])
+def gpon_state_get() -> Any:
     return jsonify(_gpon.snapshot())
 
 
-@app.route('/gpon/state', methods=['POST'])
-def gpon_state_post():
+@gpon_bp.route('/gpon/state', methods=['POST'])
+def gpon_state_post() -> Any:
     data = request.get_json(silent=True) or {}
     if isinstance(data.get('geo'), dict):
         _gpon.set_geo(data['geo'], files=data.get('geoFiles'))
@@ -2247,23 +2258,23 @@ def gpon_state_post():
     return jsonify({'ok': True, 'geo': len(_gpon.geo), 'onus': len(_gpon.onus)})
 
 
-@app.route('/gpon/state', methods=['DELETE'])
-def gpon_state_delete():
+@gpon_bp.route('/gpon/state', methods=['DELETE'])
+def gpon_state_delete() -> Any:
     _gpon.reset()
     _gpon.touch()
     return jsonify({'ok': True})
 
 
-@app.route('/gpon/state/export', methods=['GET'])
-def gpon_state_export():
+@gpon_bp.route('/gpon/state/export', methods=['GET'])
+def gpon_state_export() -> Any:
     if not os.path.exists(GPON_FILE):
         return jsonify({'geo': {}, 'onus': [], 'geoFiles': [], 'vgFile': None})
     return send_file(GPON_FILE, mimetype='application/json',
                      as_attachment=True, download_name='gpon_state.json')
 
 
-@app.route('/gpon/state/import', methods=['POST'])
-def gpon_state_import():
+@gpon_bp.route('/gpon/state/import', methods=['POST'])
+def gpon_state_import() -> Any:
     payload, error = _json_upload_payload()
     if error:
         return error
@@ -2389,13 +2400,13 @@ def _map_file(name):
     return path if os.path.isfile(path) else None
 
 
-@app.route('/maps', methods=['GET'])
-def maps_list_route():
+@maps_bp.route('/maps', methods=['GET'])
+def maps_list_route() -> Any:
     return jsonify(_maps_list())
 
 
-@app.route('/maps', methods=['POST'])
-def maps_upload_route():
+@maps_bp.route('/maps', methods=['POST'])
+def maps_upload_route() -> Any:
     upload = request.files.get('file')
     if upload is None or not upload.filename:
         return jsonify({'error': 'file is required'}), 400
@@ -2419,8 +2430,8 @@ def maps_upload_route():
     return jsonify(_mbtiles_info(dest)), 201
 
 
-@app.route('/maps/<name>', methods=['DELETE'])
-def maps_delete_route(name):
+@maps_bp.route('/maps/<name>', methods=['DELETE'])
+def maps_delete_route(name) -> Any:
     path = _map_file(name)
     if not path:
         return jsonify({'error': 'not found'}), 404
@@ -2431,8 +2442,8 @@ def maps_delete_route(name):
     return jsonify({'ok': True})
 
 
-@app.route('/maps/<name>/tile/<int:z>/<int:x>/<int:y>')
-def maps_tile_route(name, z, x, y):
+@maps_bp.route('/maps/<name>/tile/<int:z>/<int:x>/<int:y>')
+def maps_tile_route(name, z, x, y) -> Any:
     path = _map_file(name)
     if not path or z < 0 or x < 0 or y < 0:
         return ('', 404)
@@ -2610,6 +2621,9 @@ def _start_server(debug: bool) -> None:
 
 
 # ============================ Boot ============================
+
+for _bp in (pages_bp, kmz_bp, closures_bp, state_bp, gpon_bp, maps_bp):
+    app.register_blueprint(_bp)
 
 _routes.load()
 _gpon.load()

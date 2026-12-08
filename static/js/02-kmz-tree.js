@@ -468,7 +468,7 @@ function kmzBuildRouteRow(r){
     })) return;
     if (K.editGeom?.id === r.id) kmzGeomCancel();
     if (K.linked?.id === r.id) kmzClearLink();
-    await fetch(`/route/${r.id}`, { method: 'DELETE' });
+    await api.delete(`/route/${r.id}`);
     K.routes = K.routes.filter(x => x.id !== r.id);
     kmzRemoveLayer(r.id);
     kmzRenderTree();
@@ -585,24 +585,23 @@ function kmzSetFolderVisible(node, visible){
    KMZ — API HELPERS + LOADING
    ========================================================================== */
 const kmzFolderAdd = (path) =>
-  fetch('/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
+  api.post('/folders', { path })
     .catch(e => console.warn('folder add failed', e));
 
 const kmzFolderDelete = (path) =>
-  fetch('/folders', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
+  api.delete('/folders', { path })
     .catch(e => console.warn('folder delete failed', e));
 
 const kmzFolderRename = (oldPath, newPath) =>
-  fetch('/folders/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ old: oldPath, new: newPath }) })
+  api.post('/folders/rename', { old: oldPath, new: newPath })
     .catch(e => console.warn('folder rename failed', e));
 
 const kmzFolderMove = (oldPath, newPath) =>
-  fetch('/folders/move', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ old: oldPath, new: newPath }) })
+  api.post('/folders/move', { old: oldPath, new: newPath })
     .catch(e => console.warn('folder move failed', e));
 
 async function kmzLoadRoutes({ fit = true } = {}){
-  const res = await fetch('/routes');
-  const fresh = await res.json();
+  const fresh = await api.get('/routes');
 
   const wasEmpty = K.routes.length === 0;
   const oldIds = new Set(K.routes.map(r => r.id));
@@ -633,8 +632,7 @@ async function kmzLoadRoutes({ fit = true } = {}){
 
 async function kmzLoadFolders(){
   try {
-    const res = await fetch('/folders');
-    K.customFolders = new Set(await res.json());
+    K.customFolders = new Set(await api.get('/folders'));
   } catch(e){ console.warn('folders load failed', e); }
 }
 
