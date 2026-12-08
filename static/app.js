@@ -249,6 +249,8 @@ const K = {
   closureMode: false,
   closureEdit: false,
   closureUndo: new Map(),
+  closureMarked: new Set(),
+  closureFilter: '',
 };
 
 const G = {
@@ -445,6 +447,26 @@ function kmzFitAll(){
   if (!bounds.length) return;
   const merged = bounds.reduce((acc, b) => acc.extend(b), bounds[0]);
   try { map.fitBounds(merged, { padding: [30, 30] }); } catch(_) {}
+}
+
+function kmzFitAllVisible(){
+  const bounds = L.latLngBounds([]);
+  for (const r of K.routes){
+    const layer = K.layers.get(r.id);
+    if (!layer || !map.hasLayer(layer)) continue;
+    for (const seg of kmzRouteSegments(r)){
+      for (const p of seg) bounds.extend(p);
+    }
+  }
+  for (const c of K.closures){
+    if (K.closuresHidden.has(c.id)) continue;
+    bounds.extend([c.lat, c.lng]);
+  }
+  if (!bounds.isValid()){
+    alert('Нет видимых объектов на карте.');
+    return;
+  }
+  map.fitBounds(bounds.pad(0.06), { animate: true });
 }
 
 function kmzFitToLinkedRoute(){
@@ -715,11 +737,16 @@ function kmzBuildRouteRow(r){
     <button data-act="geom" title="Редактировать точки на карте">📐</button>
     <button data-act="append" title="Продолжить с конца — или выберите любую вершину">➕</button>
     <button data-act="rename" title="Переименовать">✏️</button>
+    <button data-act="info" title="Информация о маршруте">ℹ</button>
     <button data-act="merge" title="Отметить для объединения">${K.mergeMarked.has(r.id) ? '☑' : '◻'}</button>
     <button data-act="delete" title="Удалить">✕</button>`;
   actions.querySelector(`[data-act="${ACT.LINK}"]`).onclick = e => {
     e.stopPropagation();
     kmzLinkRoute(r.id);
+  };
+  actions.querySelector('[data-act="info"]').onclick = e => {
+    e.stopPropagation();
+    kmzShowRouteInfo(r.id);
   };
   actions.querySelector('[data-act="geom"]').onclick = e => {
     e.stopPropagation();
@@ -1130,6 +1157,7 @@ function closureBuildTree(){
     return node;
   };
   for (const c of K.closures){
+    if (K.closureFilter && !(c.name || '').toLowerCase().includes(K.closureFilter)) continue;
     ensure((c.folder || 'Муфты').split('/').filter(Boolean)).closures.push(c);
   }
   for (const f of K.closureFolders){
@@ -1151,11 +1179,32 @@ function closureCollectClosures(node){
   return out;
 }
 
+function closureUpdateBulk(){
+  const n = K.closureMarked.size;
+  const hint = $('closureBulkHint');
+  if (hint){
+    hint.textContent = n
+      ? `Отмечено: ${n} — выберите действие`
+      : 'Отмечено: 0 — нажмите ◻ в строке муфты';
+  }
+  for (const id of ['btnClosureBulkRename', 'btnClosureBulkDelete']){
+    const btn = $(id);
+    if (btn) btn.disabled = n === 0;
+  }
+}
+
 function renderClosureTree(){
   const c = $('closureTree');
   if (!c) return;
   c.innerHTML = '';
   kmzRenderClosures(c);
+  if (K.closureFilter && !c.querySelector('.closure-row')){
+    const d = document.createElement('div');
+    d.className = 'side-help';
+    d.textContent = 'Ничего не найдено.';
+    c.appendChild(d);
+  }
+  closureUpdateBulk();
 }
 
 function kmzRenderClosures(container){
@@ -1164,7 +1213,14 @@ function kmzRenderClosures(container){
   for (const child of root.children.values()) closureRenderNode(child, container, [], false);
 }
 
+function closureSubtreeCount(node){
+  let n = node.closures.length;
+  for (const child of node.children.values()) n += closureSubtreeCount(child);
+  return n;
+}
+
 function closureRenderNode(node, container, parts, isRoot){
+  if (!isRoot && K.closureFilter && closureSubtreeCount(node) === 0) return;
   const path = isRoot ? [] : [...parts, node.name];
   const pathStr = path.join('/');
   let inner = container;
@@ -1196,7 +1252,7 @@ function closureMakeFolderRow(node, pathStr){
   });
   row.addEventListener('dragend', () => { K.dragPayload = null; });
 
-  const opened = K.expandedClosureFolders.has(pathStr);
+  const opened = K.expandedClosureFolders.has(pathStr) || !!K.closureFilter;
   const toggle = document.createElement('span');
   toggle.className = 'folder-toggle';
   toggle.textContent = opened ? '▾' : '▸';
@@ -1289,14 +1345,15 @@ function closureMakeFolderRow(node, pathStr){
 
   const wrap = document.createElement('div');
   wrap.className = 'folder-children';
-  if (!K.expandedClosureFolders.has(pathStr)) wrap.classList.add('collapsed');
+  if (!opened) wrap.classList.add('collapsed');
 
   return { row, wrap };
 }
 
 function kmzBuildClosureRow(c){
   const row = document.createElement('div');
-  row.className = 'route-row closure-row';
+  row.className = 'route-row closure-row'
+    + (K.closureMarked.has(c.id) ? ' merge-marked' : '');
   row.draggable = true;
 
   row.addEventListener('dragstart', e => {
@@ -1339,8 +1396,17 @@ function kmzBuildClosureRow(c){
 
   const actions = document.createElement('span');
   actions.className = 'route-actions';
-  actions.innerHTML = `<button data-act="rename" title="Переименовать">✏️</button>` +
+  actions.innerHTML = `<button data-act="mark" title="Отметить для массовых операций">`
+    + `${K.closureMarked.has(c.id) ? '☑' : '◻'}</button>` +
+    `<button data-act="rename" title="Переименовать">✏️</button>` +
     `<button data-act="delete" title="Удалить">✕</button>`;
+
+  actions.querySelector('[data-act="mark"]').onclick = e => {
+    e.stopPropagation();
+    if (K.closureMarked.has(c.id)) K.closureMarked.delete(c.id);
+    else K.closureMarked.add(c.id);
+    renderClosureTree();
+  };
 
   actions.querySelector('[data-act="rename"]').onclick = async e => {
     e.stopPropagation();
@@ -1488,6 +1554,7 @@ function closuresAddMarker(c){
         catch (e){ console.warn('closure delete failed', e); }
         K.closures = K.closures.filter(x => x.id !== c.id);
         K.closureUndo.delete(c.id);
+        K.closureMarked.delete(c.id);
         marker.closePopup();
         closuresRender();
         kmzRenderTree();
@@ -3880,6 +3947,74 @@ document.addEventListener('click', e => {
   if (!e.target.closest('#colorsWrap')) colorsMenuToggle(false);
 });
 /* ==========================================================================
+   KMZ — КАРТОЧКА ИНФОРМАЦИИ О МАРШРУТЕ
+   ========================================================================== */
+function kmzCloseRouteInfo(){
+  const modal = $('infoModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function kmzShowRouteInfo(rid){
+  const r = K.routes.find(x => x.id === rid);
+  if (!r) return;
+
+  const segs = kmzRouteSegments(r);
+  const keys = new Set();
+  let points = 0;
+  for (const seg of segs){
+    for (const p of seg){
+      keys.add(kmzGeomKey(p));
+      points++;
+    }
+  }
+  const km = kmzSegmentsDistanceKm(segs);
+  const color = kmzStringToColor(r.branch || r.name);
+
+  $('infoTitle').textContent = r.name;
+  $('infoBody').innerHTML = `
+    <div class="info-row"><span>Папка</span><span>${esc(r.folder || '—')}</span></div>
+    <div class="info-row"><span>Ветка</span><span>${esc(r.branch || '—')}</span></div>
+    <div class="info-row"><span>Длина</span><span>${km.toFixed(3)} км</span></div>
+    <div class="info-row"><span>Отрезков</span><span>${segs.length}</span></div>
+    <div class="info-row"><span>Вершин</span><span>${keys.size} (точек: ${points})</span></div>
+    <div class="info-row"><span>Видимость</span><span>${r.visible ? 'видим' : 'скрыт'}</span></div>
+    <div class="info-row"><span>Цвет</span><span><i class="info-swatch" style="background:${color}"></i>${esc(color)}</span></div>
+    <div class="info-row"><span>ID</span><span>${r.id}</span></div>`;
+
+  const modal = $('infoModal');
+  modal.dataset.routeId = String(r.id);
+  modal.classList.remove('hidden');
+}
+
+$('btnFitAll').onclick = () => kmzFitAllVisible();
+$('infoClose').onclick = kmzCloseRouteInfo;
+$('infoClose2').onclick = kmzCloseRouteInfo;
+$('infoModal').addEventListener('click', e => {
+  if (e.target === $('infoModal')) kmzCloseRouteInfo();
+});
+$('infoEdit').onclick = () => {
+  const id = Number($('infoModal').dataset.routeId);
+  kmzCloseRouteInfo();
+  if (id) kmzGeomBegin(id);
+};
+$('infoLink').onclick = () => {
+  const id = Number($('infoModal').dataset.routeId);
+  kmzCloseRouteInfo();
+  if (id) kmzLinkRoute(id);
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') kmzCloseRouteInfo();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tag = (e.target?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  e.preventDefault();
+  kmzFitAllVisible();
+});
+/* ==========================================================================
    UI — меню редактирования, сворачивание панели, вкладки
    ========================================================================== */
 function editMenuToggle(force){
@@ -3934,24 +4069,96 @@ for (const [toolId, targetId] of Object.entries(TOOL_BUTTONS)){
 
 $('btnClosureEdit').onclick = () => closureEditToggle();
 
+$('closureFilter').addEventListener('input', debounce(() => {
+  K.closureFilter = $('closureFilter').value.trim().toLowerCase();
+  renderClosureTree();
+}, 150));
+
+$('btnClosureBulkDelete').onclick = async () => {
+  const ids = [...K.closureMarked];
+  if (!ids.length) return;
+  if (!confirm(`Удалить отмеченные муфты (${ids.length})?`)) return;
+
+  let res, data = {};
+  try {
+    res = await fetch('/closures/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e){
+    alert('Не удалось удалить: ' + e.message);
+    return;
+  }
+  if (!res.ok){
+    alert('Не удалось удалить: ' + (data.error || res.status));
+    return;
+  }
+  K.closureMarked.clear();
+  await closuresLoad();
+  alert(`Удалено муфт: ${data.deleted}.`);
+};
+
+$('btnClosureBulkRename').onclick = async () => {
+  const ids = [...K.closureMarked];
+  if (!ids.length) return;
+  const tpl = prompt('Новое имя (# — номер по порядку):', 'Муфта #');
+  if (!tpl || !tpl.trim()) return;
+
+  const ordered = ids
+    .map(id => K.closures.find(c => c.id === id))
+    .filter(Boolean)
+    .sort((a, b) => `${a.folder || ''}|${a.name || ''}`
+      .localeCompare(`${b.folder || ''}|${b.name || ''}`, 'ru'))
+    .map(c => c.id);
+
+  let res, data = {};
+  try {
+    res = await fetch('/closures/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: ordered, template: tpl.trim() }),
+    });
+    data = await res.json().catch(() => ({}));
+  } catch (e){
+    alert('Не удалось переименовать: ' + e.message);
+    return;
+  }
+  if (!res.ok){
+    alert('Не удалось переименовать: ' + (data.error || res.status));
+    return;
+  }
+  K.closureMarked.clear();
+  await closuresLoad();
+  alert(`Переименовано муфт: ${data.renamed}.`);
+};
+
+closureUpdateBulk();
+
 async function moveClosuresToFolder(){
   if (!K.closures.length){
     alert('Муфт пока нет.');
     return;
   }
-  const needle = prompt('Перенести муфты, в имени которых есть (например, bdcom-sla2/GPON0/3):', '');
-  if (needle === null) return;
-  const q = needle.trim().toLowerCase();
-  if (!q) return;
 
-  const matches = K.closures.filter(c => (c.name || '').toLowerCase().includes(q));
-  if (!matches.length){
-    alert('Муфты с таким текстом не найдены.');
-    return;
+  let ids = [...K.closureMarked];
+  if (!ids.length){
+    const needle = prompt('Перенести муфты, в имени которых есть (например, bdcom-sla2/GPON0/3):', '');
+    if (needle === null) return;
+    const q = needle.trim().toLowerCase();
+    if (!q) return;
+
+    const matches = K.closures.filter(c => (c.name || '').toLowerCase().includes(q));
+    if (!matches.length){
+      alert('Муфты с таким текстом не найдены.');
+      return;
+    }
+    ids = matches.map(c => c.id);
   }
 
   const folder = prompt(
-    `Найдено ${matches.length}. Папка назначения (например, Муфты/bdcom-sla2/3):`, '');
+    `Перенести ${ids.length} муфт(ы) в папку (например, Муфты/bdcom-sla2/3):`, '');
   if (folder === null) return;
   const target = folder.trim().replace(/^\/+|\/+$/g, '');
   if (!target) return;
@@ -3961,7 +4168,7 @@ async function moveClosuresToFolder(){
     res = await fetch('/closures/move', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: matches.map(c => c.id), folder: target }),
+      body: JSON.stringify({ ids, folder: target }),
     });
   } catch (e){
     alert('Не удалось перенести: ' + e.message);
@@ -3972,6 +4179,7 @@ async function moveClosuresToFolder(){
     alert('Не удалось перенести: ' + (data.error || res.status));
     return;
   }
+  K.closureMarked.clear();
   closureExpandFolder(target);
   await closuresLoad();
   alert(`Перенесено муфт: ${data.moved}.`);

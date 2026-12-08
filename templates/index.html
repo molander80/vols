@@ -356,6 +356,25 @@ button,input,select{font:inherit;color:inherit}
 .color-dot{display:inline-block;width:12px;height:12px;border-radius:50%;
   margin-right:8px;vertical-align:-1px;border:1px solid var(--line)}
 .route-row.color-dim{opacity:.35}
+.side-row{display:flex;gap:6px}
+.side-row .btn{flex:1}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Карточка информации о маршруте */
+.modal{position:fixed;inset:0;z-index:4000;background:rgba(2,6,23,.55);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);width:min(540px,100%);max-height:80vh;overflow:auto;padding:14px}
+.modal-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.modal-head b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.info-body{font-size:13px;line-height:1.55}
+.info-row{display:flex;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line)}
+.info-row span:first-child{color:var(--muted);min-width:130px;flex:none}
+.info-row span:last-child{word-break:break-word}
+.info-swatch{display:inline-block;width:14px;height:14px;border-radius:4px;
+  vertical-align:-2px;margin-right:6px;border:1px solid var(--line)}
 
 .hidden{display:none!important}
 
@@ -421,6 +440,7 @@ button,input,select{font:inherit;color:inherit}
     <input class="input" id="search" placeholder="🔎 Поиск…">
     <button class="btn icon" id="theme" title="Тема">🌙</button>
     <button class="btn icon" id="btnMarkersVis" title="Скрыть GPON-метки">👁️</button>
+    <button class="btn icon" id="btnFitAll" title="Показать все видимые объекты (F)">⤢</button>
     <button class="btn icon" id="btnCollapse" title="Свернуть панель инструментов">▴</button>
 
     <div class="iso-badge hidden" id="linkBadge" title="Связка KMZ ↔ GPON">
@@ -449,8 +469,14 @@ button,input,select{font:inherit;color:inherit}
         <div class="side-panel hidden" data-panel="closures">
           <div class="side-title">Муфты</div>
           <div class="side-tools" style="margin-bottom:8px">
+            <input class="input" id="closureFilter" placeholder="🔎 Поиск по муфтам…" style="width:100%">
             <button class="btn" id="btnClosureEdit" title="Перемещать муфты по карте">✏️ Перемещать</button>
-            <div class="side-help">Маркеры двигаются только в этом режиме. После сдвига в попапе муфты появляется «↩ Вернуть».</div>
+            <div class="side-row">
+              <button class="btn" id="btnClosureBulkRename" title="Переименовать отмеченные муфты">🏷 Имена</button>
+              <button class="btn" id="btnClosureBulkDelete" title="Удалить отмеченные муфты">🗑 Удалить</button>
+            </div>
+            <div class="side-help" id="closureBulkHint">Отмечено: 0 — нажмите ◻ в строке муфты</div>
+            <div class="side-help">Маркеры двигаются только в режиме «Перемещать». После сдвига в попапе появляется «↩ Вернуть».</div>
           </div>
           <div id="closureTree"></div>
         </div>
@@ -483,6 +509,21 @@ button,input,select{font:inherit;color:inherit}
       <div id="map"></div>
       <div id="editHint" class="hidden"></div>
       <div id="mapMenu" class="map-menu hidden"></div>
+
+      <div id="infoModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-head">
+            <b id="infoTitle">Маршрут</b>
+            <button class="modal-x" id="infoClose" title="Закрыть">✕</button>
+          </div>
+          <div id="infoBody" class="info-body"></div>
+          <div class="modal-actions">
+            <button class="btn" id="infoEdit">📐 Редактировать</button>
+            <button class="btn" id="infoLink">🔗 Связать</button>
+            <button class="btn" id="infoClose2">Закрыть</button>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 </div>

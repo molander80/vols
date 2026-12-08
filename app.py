@@ -1300,6 +1300,65 @@ def closures_move():
     return jsonify({'ok': True, 'moved': moved, 'folder': target})
 
 
+@app.route('/closures/delete', methods=['POST'])
+def closures_delete():
+    data = request.get_json() or {}
+    ids = data.get('ids')
+    if not isinstance(ids, list):
+        return jsonify({'error': 'ids must be a list'}), 400
+
+    deleted = 0
+    seen = set()
+    for cid in ids:
+        try:
+            cid = int(cid)
+        except (TypeError, ValueError):
+            continue
+        if cid in seen:
+            continue
+        seen.add(cid)
+        if _routes.closure_pop(cid) is not None:
+            deleted += 1
+
+    if deleted:
+        _routes.touch()
+    return jsonify({'ok': True, 'deleted': deleted})
+
+
+@app.route('/closures/rename', methods=['POST'])
+def closures_rename():
+    """Массовое переименование муфт: '#' заменяется на номер по порядку."""
+    data = request.get_json() or {}
+    ids = data.get('ids')
+    template = (data.get('template') or '').strip()
+
+    if not isinstance(ids, list):
+        return jsonify({'error': 'ids must be a list'}), 400
+    if not template:
+        return jsonify({'error': 'template must not be empty'}), 400
+    if len(ids) > 5000:
+        return jsonify({'error': 'too many ids'}), 400
+
+    renamed, seen, n = 0, set(), 0
+    for cid in ids:
+        try:
+            cid = int(cid)
+        except (TypeError, ValueError):
+            continue
+        if cid in seen:
+            continue
+        seen.add(cid)
+        if _routes.closure_get(cid) is None:
+            continue
+        n += 1
+        _routes.closure_patch(cid, {'name': template.replace('#', str(n))})
+        renamed += 1
+
+    if renamed:
+        _routes.touch()
+    return jsonify({'ok': True, 'renamed': renamed})
+
+
 @app.route('/closures/folders', methods=['GET'])
 def closure_folders_list_route():
     return jsonify(_routes.closure_folders_list())

@@ -149,6 +149,46 @@ check('ids не список -> 400', r.status_code == 400, r.get_json())
 r = client.post('/closures/move', json={'ids': ids, 'folder': '   '})
 check('пустая папка -> 400', r.status_code == 400, r.get_json())
 
+print('9) массовые операции с муфтами')
+ids = []
+for i in range(3):
+    r = client.post('/closures', json={
+        'name': f'Муфта {i + 1}', 'lat': 45.2 + i * 0.001, 'lng': 38.2,
+        'folder': 'Муфты/A' if i < 2 else 'Муфты/B',
+    })
+    ids.append(r.get_json()['id'])
+
+r = client.post('/closures/rename', json={'ids': ids, 'template': 'Узел #'})
+body = r.get_json()
+check('переименовано 3', body.get('renamed') == 3, body)
+cl = {c['id']: c for c in client.get('/closures').get_json()}
+check('нумерация по порядку',
+      [cl[i]['name'] for i in ids] == ['Узел 1', 'Узел 2', 'Узел 3'],
+      [cl[i]['name'] for i in ids])
+check('папки не изменились',
+      cl[ids[0]]['folder'] == 'Муфты/A' and cl[ids[2]]['folder'] == 'Муфты/B')
+
+r = client.post('/closures/rename', json={'ids': ids[:2], 'template': 'Точка'})
+cl = {c['id']: c for c in client.get('/closures').get_json()}
+check('без # — одинаковые имена',
+      cl[ids[0]]['name'] == 'Точка' and cl[ids[1]]['name'] == 'Точка')
+
+r = client.post('/closures/delete', json={'ids': ids[:2]})
+body = r.get_json()
+check('удалено 2', body.get('deleted') == 2, body)
+cl = {c['id']: c for c in client.get('/closures').get_json()}
+check('удалены выбранные',
+      ids[0] not in cl and ids[1] not in cl and ids[2] in cl,
+      sorted(cl.keys()))
+
+r = client.post('/closures/delete', json={'ids': 'x'})
+check('ids не список -> 400', r.status_code == 400, r.get_json())
+r = client.post('/closures/rename', json={'ids': ids, 'template': '  '})
+check('пустой шаблон -> 400', r.status_code == 400, r.get_json())
+r = client.post('/closures/delete', json={'ids': [ids[2], ids[2], 999999]})
+check('дубликаты и несуществующие не считаются',
+      r.get_json().get('deleted') == 1, r.get_json())
+
 server._routes.saver.cancel()
 print()
 if failures:
