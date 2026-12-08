@@ -241,6 +241,7 @@ const K = {
   localMaps: [],
   baseSel: null,
   colorFilter: null,
+  colorsShowExact: false,
   closures: [],
   closureFolders: new Set(),
   expandedClosureFolders: new Set(),
@@ -501,7 +502,7 @@ function kmzApplyFilters(){
     let visible = kmzIsRouteShown(r);
     if (q && !`${r.name} ${r.branch || ''} ${r.folder || ''}`.toLowerCase().includes(q)) visible = false;
     if (!K.draw && !K.editGeom && K.colorFilter
-        && kmzStringToColor(r.name || '') !== K.colorFilter) visible = false;
+        && !kmzColorMatches(kmzStringToColor(r.name || ''))) visible = false;
 
     if (visible && !map.hasLayer(layer)) layer.addTo(map);
     if (!visible && map.hasLayer(layer)) map.removeLayer(layer);
@@ -695,7 +696,7 @@ function makeFolderRow(node, pathStr){
 function kmzBuildRouteRow(r){
   const li = document.createElement('div');
   li.className = 'route-row';
-  if (K.colorFilter && kmzStringToColor(r.name || '') !== K.colorFilter){
+  if (K.colorFilter && !kmzColorMatches(kmzStringToColor(r.name || ''))){
     li.classList.add('color-dim');
   }
   li.dataset.id = r.id;
@@ -3880,8 +3881,46 @@ function colorsMenuToggle(force){
   btn.classList.toggle('active', open || !!K.colorFilter);
 }
 
-function colorsSetFilter(color){
-  K.colorFilter = color;
+const COLOR_PRESETS = [
+  { label: 'Красные', from: 345, to: 15, sample: '#dc2626' },
+  { label: 'Оранжевые', from: 15, to: 45, sample: '#ea580c' },
+  { label: 'Жёлтые', from: 45, to: 70, sample: '#ca8a04' },
+  { label: 'Зелёные', from: 70, to: 160, sample: '#16a34a' },
+  { label: 'Бирюзовые', from: 160, to: 195, sample: '#0d9488' },
+  { label: 'Голубые', from: 195, to: 220, sample: '#0284c7' },
+  { label: 'Синие', from: 220, to: 260, sample: '#2563eb' },
+  { label: 'Фиолетовые', from: 260, to: 300, sample: '#7c3aed' },
+  { label: 'Пурпурные', from: 300, to: 345, sample: '#c026d3' },
+];
+
+function colorHue(color){
+  const m = /hsl\(\s*(\d+)/.exec(color || '');
+  return m ? Number(m[1]) : null;
+}
+
+function colorInRange(hue, from, to){
+  if (from <= to) return hue >= from && hue < to;
+  return hue >= from || hue < to;
+}
+
+function kmzColorMatches(color){
+  const filter = K.colorFilter;
+  if (!filter) return true;
+  if (filter.mode === 'exact') return color === filter.value;
+  const hue = colorHue(color);
+  return hue !== null && colorInRange(hue, filter.from, filter.to);
+}
+
+function colorFilterCount(){
+  let n = 0;
+  for (const r of K.routes){
+    if (kmzColorMatches(kmzStringToColor(r.name || ''))) n++;
+  }
+  return n;
+}
+
+function colorsSetFilter(filter){
+  K.colorFilter = filter;
   kmzApplyFilters();
   kmzRenderTree();
   colorsRenderMenu();
@@ -3912,14 +3951,51 @@ function colorsRenderMenu(){
   all.onclick = () => colorsSetFilter(null);
   menu.appendChild(all);
 
-  for (const [color, count] of known){
+  const presetCaption = document.createElement('div');
+  presetCaption.className = 'menu-caption';
+  presetCaption.textContent = 'Диапазоны';
+  menu.appendChild(presetCaption);
+
+  for (const preset of COLOR_PRESETS){
+    const count = colorPresetCount(preset);
+    const active = K.colorFilter?.mode === 'hue'
+      && K.colorFilter.from === preset.from
+      && K.colorFilter.to === preset.to;
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'menu-item' + (K.colorFilter === color ? ' active' : '');
-    b.title = color;
-    b.innerHTML = `<span class="color-dot" style="background:${color}"></span>${count} линий`;
-    b.onclick = () => colorsSetFilter(color);
+    b.className = 'menu-item' + (active ? ' active' : '');
+    b.disabled = count === 0;
+    b.title = `Оттенки ${preset.from}–${preset.to}°`;
+    b.innerHTML = `<span class="color-dot" style="background:${preset.sample}"></span>`
+      + `${preset.label} — ${count}`;
+    b.onclick = () => colorsSetFilter({
+      mode: 'hue', from: preset.from, to: preset.to, label: preset.label,
+    });
     menu.appendChild(b);
+  }
+
+  const exactToggle = document.createElement('button');
+  exactToggle.type = 'button';
+  exactToggle.className = 'menu-item';
+  exactToggle.textContent = `Точные оттенки (${known.length}) `
+    + (K.colorsShowExact ? '▾' : '▸');
+  exactToggle.onclick = () => {
+    K.colorsShowExact = !K.colorsShowExact;
+    colorsRenderMenu();
+  };
+  menu.appendChild(exactToggle);
+
+  if (K.colorsShowExact){
+    for (const [color, count] of known){
+      const active = K.colorFilter?.mode === 'exact' && K.colorFilter.value === color;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'menu-item' + (active ? ' active' : '');
+      b.title = color;
+      b.innerHTML = `<span class="color-dot" style="background:${color}"></span>${count} линий`;
+      b.onclick = () => colorsSetFilter({ mode: 'exact', value: color });
+      menu.appendChild(b);
+    }
   }
 
   if (K.colorFilter){
@@ -3930,16 +4006,28 @@ function colorsRenderMenu(){
     const mark = document.createElement('button');
     mark.type = 'button';
     mark.className = 'menu-item';
-    mark.textContent = `◻ Отметить все линии этого цвета (${counts.get(K.colorFilter) || 0})`;
+    const what = K.colorFilter.mode === 'hue'
+      ? 'диапазона'
+      : 'оттенка';
+    mark.textContent = `◻ Отметить все линии ${what} (${colorFilterCount()})`;
     mark.onclick = () => {
       for (const r of K.routes){
-        if (kmzStringToColor(r.name || '') === K.colorFilter) K.mergeMarked.add(r.id);
+        if (kmzColorMatches(kmzStringToColor(r.name || ''))) K.mergeMarked.add(r.id);
       }
       colorsMenuToggle(false);
       kmzRenderTree();
     };
     menu.appendChild(mark);
   }
+}
+
+function colorPresetCount(preset){
+  let n = 0;
+  for (const r of K.routes){
+    const hue = colorHue(kmzStringToColor(r.name || ''));
+    if (hue !== null && colorInRange(hue, preset.from, preset.to)) n++;
+  }
+  return n;
 }
 
 $('btnColors').onclick = e => { e.stopPropagation(); colorsMenuToggle(); };
