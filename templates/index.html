@@ -418,6 +418,21 @@ button,input,select{font:inherit;color:inherit}
 
 .hidden{display:none!important}
 
+/* Touch-устройства: действия строк всегда видны и крупнее */
+@media (hover: none), (pointer: coarse){
+  .route-actions, .folder-actions{display:inline-flex;opacity:1}
+  .route-actions button, .folder-actions button{min-width:32px;min-height:32px;
+    font-size:15px;padding:2px}
+  .folder-toggle{width:24px;font-size:14px}
+  .folder-cb{width:18px;height:18px}
+  .btn{min-height:36px}
+  .side-tab{padding:10px 6px;font-size:13px}
+  .route-row, .folder-row{padding-top:6px;padding-bottom:6px}
+  .leaflet-control-zoom a{width:34px;height:34px;line-height:34px}
+  .menu-item{padding:10px}
+  button, .btn{touch-action:manipulation}
+}
+
 @media (max-width:860px){
   .main{grid-template-columns:1fr;grid-template-rows:45% 55%}
   .sidebar{border-right:none;border-bottom:1px solid var(--line)}

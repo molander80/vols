@@ -1,0 +1,38 @@
+/* Статические проверки ленивого дерева и touch-режима.
+
+   Запуск: node tests/test_ui.js
+*/
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'static', 'app.js'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '..', 'templates', 'index.html'), 'utf8');
+
+let failed = 0;
+function check(name, cond){
+  if (!cond) failed++;
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}`);
+}
+
+console.log('1) ленивая отрисовка дерева');
+check('есть kmzRenderChildren', src.includes('function kmzRenderChildren('));
+check('дети строятся по expandedFolders', src.includes('if (K.expandedFolders.has(pathStr)){'));
+check('маркер построения dataset.built', src.includes("dataset.built = '1'"));
+check('защита от рекурсии', src.includes('__kmzCollapseGuard'));
+check('отметка без полной перерисовки',
+  src.includes("textContent = wasMarked ? '◻' : '☑'"));
+
+console.log('2) touch-режим');
+check('есть media hover/pointer', html.includes('@media (hover: none), (pointer: coarse)'));
+const touchBlock = html.slice(html.indexOf('@media (hover: none)'));
+check('действия строк видны', /\.route-actions[^{]*\{[^}]*display:inline-flex/.test(touchBlock));
+check('крупные кнопки действий', /\.route-actions button[^{]*\{[^}]*min-height:32px/.test(touchBlock));
+check('крупные чекбоксы', /\.folder-cb[^{]*\{[^}]*width:18px/.test(touchBlock));
+
+if (failed){
+  console.error(`\n${failed} проверок не прошли`);
+  process.exit(1);
+}
+console.log('\nOK: 9 проверок');

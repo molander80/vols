@@ -529,29 +529,25 @@ function kmzCollapseAllFolders(){
 function kmzCollapseExceptRoute(routeId){
   const tree = $('folderTree');
   if (!tree) return;
+  const route = K.routes.find(x => x.id === routeId);
 
   K.expandedFolders.clear();
-  tree.querySelectorAll('.folder-children').forEach(ch => ch.classList.add('collapsed'));
-  tree.querySelectorAll('.folder-toggle').forEach(t => t.textContent = '▸');
-  tree.querySelectorAll('.route-row.linked').forEach(r => r.classList.remove(CLS.LINKED));
+  if (route && route.folder){
+    const parts = String(route.folder).split('/').filter(Boolean);
+    for (let i = 1; i <= parts.length; i++){
+      K.expandedFolders.add(parts.slice(0, i).join('/'));
+    }
+  }
+
+  __kmzCollapseGuard = true;
+  try {
+    kmzRenderTree();
+  } finally {
+    __kmzCollapseGuard = false;
+  }
 
   const row = tree.querySelector(`.route-row[data-id="${routeId}"]`);
   if (!row) return;
-
-  let p = row.parentElement;
-  while (p && p !== tree){
-    if (p.classList?.contains('folder-children')){
-      p.classList.remove('collapsed');
-      const prev = p.previousElementSibling;
-      if (prev?.classList.contains('folder-row')){
-        const toggle = prev.querySelector('.folder-toggle');
-        if (toggle) toggle.textContent = '▾';
-        if (prev.dataset.folderPath) K.expandedFolders.add(prev.dataset.folderPath);
-      }
-    }
-    p = p.parentElement;
-  }
-
   row.classList.add(CLS.LINKED);
   try { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch(_) {}
 }
@@ -581,6 +577,8 @@ function kmzCollectRoutes(node){
   return out;
 }
 
+let __kmzCollapseGuard = false;
+
 function kmzRenderTree(){
   const c = $('folderTree');
   if (!c) return;
@@ -588,7 +586,7 @@ function kmzRenderTree(){
   kmzRenderNode(kmzBuildTree(), c, [], true);
   renderClosureTree();
 
-  if (K.linked?.type === 'route'){
+  if (K.linked?.type === 'route' && !__kmzCollapseGuard){
     kmzCollapseExceptRoute(K.linked.id);
     setTimeout(() => {
       if (K.linked?.type === 'route') kmzCollapseExceptRoute(K.linked.id);
@@ -602,12 +600,21 @@ function kmzRenderNode(node, container, parts, isRoot){
 
   if (!isRoot && node.name){
     const { row, wrap } = makeFolderRow(node, pathStr);
-    container.appendChild(row);
-    container.appendChild(wrap);
-    container = wrap;
+    container.append(row, wrap);
+    // Свёрнутые папки не создают DOM для содержимого: при 1000+ маршрутах
+    // это экономит тысячи узлов. Дети строятся при первом раскрытии.
+    if (K.expandedFolders.has(pathStr)){
+      kmzRenderChildren(node, wrap, path);
+      wrap.dataset.built = '1';
+    }
+    return;
   }
 
-  for (const child of node.children.values()) kmzRenderNode(child, container, path, false);
+  kmzRenderChildren(node, container, path);
+}
+
+function kmzRenderChildren(node, container, parts){
+  for (const child of node.children.values()) kmzRenderNode(child, container, parts, false);
   for (const r of node.routes) container.appendChild(kmzBuildRouteRow(r));
 }
 
@@ -642,6 +649,11 @@ function makeFolderRow(node, pathStr){
     toggle.textContent = collapsed ? '▸' : '▾';
     if (collapsed) K.expandedFolders.delete(pathStr);
     else K.expandedFolders.add(pathStr);
+    if (!collapsed && ch.dataset.built !== '1' && ch.__node){
+      ch.innerHTML = '';
+      kmzRenderChildren(ch.__node, ch, ch.__parts || []);
+      ch.dataset.built = '1';
+    }
   };
 
   const cb = document.createElement('input');
@@ -692,9 +704,12 @@ function makeFolderRow(node, pathStr){
 
   const wrap = document.createElement('div');
   wrap.className = 'folder-children';
+  wrap.__node = node;
+  wrap.__parts = pathStr.split('/');
   // дерево по умолчанию свернуто: раскрыто только то, что пользователь
   // открыл вручную в этой сессии
   if (!K.expandedFolders.has(pathStr)) wrap.classList.add('collapsed');
+  else wrap.dataset.built = '1';
 
   return { row, wrap };
 }
@@ -773,8 +788,11 @@ function kmzBuildRouteRow(r){
     kmzRenderTree();
   };
   actions.querySelector('[data-act="merge"]').onclick = () => {
-    K.mergeMarked.has(r.id) ? K.mergeMarked.delete(r.id) : K.mergeMarked.add(r.id);
-    kmzRenderTree();
+    const wasMarked = K.mergeMarked.has(r.id);
+    if (wasMarked) K.mergeMarked.delete(r.id);
+    else K.mergeMarked.add(r.id);
+    li.classList.toggle('merge-marked', !wasMarked);
+    actions.querySelector('[data-act="merge"]').textContent = wasMarked ? '◻' : '☑';
   };
   actions.querySelector('[data-act="delete"]').onclick = async () => {
     if (!await uiConfirm(`Удалить "${r.name}"?`, {
