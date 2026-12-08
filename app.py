@@ -14,7 +14,9 @@ import io
 import json
 import re
 import shutil
+import stat
 import threading
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -1490,6 +1492,85 @@ def _atomic_write_json(path: str, payload: dict):
     os.replace(tmp, path)
 
 
+_MEI_DIR_RE = re.compile(r'^_MEI[0-9A-Za-z]+$')
+
+
+def _rmtree_force(path: str):
+    """rmtree, который снимает read-only и не падает на занятых файлах."""
+
+    def _on_error(func, target, _exc_info):
+        try:
+            os.chmod(target, stat.S_IWRITE)
+            func(target)
+        except OSError:
+            pass
+
+    try:
+        shutil.rmtree(path, onexc=_on_error)
+    except TypeError:  # Python < 3.12
+        shutil.rmtree(path, onerror=_on_error)
+
+
+def _cleanup_stale_mei(roots=None, current=None, min_age_sec: float = 600.0,
+                       force: bool = False) -> int:
+    """Удаляет старые каталоги распаковки PyInstaller (_MEI*).
+
+    PyInstaller onefile распаковывается в текущую папку; после падений и
+    обновлений там остаются каталоги _MEI*. Чистим только в собранной версии,
+    только по шаблону имени, не трогая текущий sys._MEIPASS, каталоги моложе
+    min_age_sec и занятые запущенным экземпляром (Windows не даст удалить
+    загруженные DLL — ошибка игнорируется).
+    """
+    if not force and not getattr(sys, 'frozen', False):
+        return 0
+
+    current = current if current is not None else getattr(sys, '_MEIPASS', None)
+    current_real = os.path.normcase(os.path.realpath(current)) if current else None
+
+    if roots is None:
+        roots = [BASE_DIR, os.getcwd()]
+        if current:
+            roots.append(os.path.dirname(os.path.abspath(current)))
+
+    seen = set()
+    cutoff = time.time() - min_age_sec
+    removed = 0
+
+    for root in roots:
+        if not root:
+            continue
+        real_root = os.path.normcase(os.path.realpath(root))
+        if real_root in seen:
+            continue
+        seen.add(real_root)
+        try:
+            entries = list(os.scandir(root))
+        except OSError:
+            continue
+        for entry in entries:
+            if not _MEI_DIR_RE.match(entry.name):
+                continue
+            try:
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+                if entry.stat(follow_symlinks=False).st_mtime > cutoff:
+                    continue
+            except OSError:
+                continue
+            path = os.path.abspath(entry.path)
+            if current_real and os.path.normcase(os.path.realpath(path)) == current_real:
+                continue
+            try:
+                _rmtree_force(path)
+                removed += 1
+            except OSError:
+                continue
+
+    if removed:
+        print(f'cleanup: removed {removed} stale _MEI dir(s)')
+    return removed
+
+
 def _state_backup(reason: str = 'startup'):
     """Снимок state.json в data/backups с ротацией (не более 10 копий).
 
@@ -1990,6 +2071,9 @@ _routes.load()
 _gpon.load()
 
 if __name__ == '__main__':
+    # Подчищаем каталоги распаковки от прошлых запусков/падений.
+    _cleanup_stale_mei()
+
     # Снимок состояния на старте: если следующая сессия что-то испортит,
     # будет к чему вернуться (в data/backups хранятся 10 последних копий).
     _state_backup('startup')
