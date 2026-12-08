@@ -14,6 +14,7 @@ import io
 import json
 import re
 import shutil
+import socket
 import stat
 import threading
 import time
@@ -129,6 +130,9 @@ def _security_headers(resp):
     resp.headers.setdefault('X-Content-Type-Options', 'nosniff')
     resp.headers.setdefault('X-Frame-Options', 'DENY')
     resp.headers.setdefault('Referrer-Policy', 'no-referrer')
+    # Метка «это наш сервер»: по ней приложение отличает занятый порт
+    # собственным экземпляром от порта, занятого посторонней программой.
+    resp.headers.setdefault('X-Vols', '1')
     return resp
 
 
@@ -2065,6 +2069,109 @@ def maps_tile_route(name, z, x, y):
                     headers={'Cache-Control': 'public, max-age=86400'})
 
 
+# ============================ Запуск сервера ============================
+
+def _port_is_busy(host: str, port: int) -> bool:
+    """Проверяет, можно ли занять порт (без реального запуска сервера)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # SO_REUSEADDR на Windows позволяет «сесть» на уже занятый порт,
+        # поэтому для проверки занятости его не ставим.
+        try:
+            sock.bind((host, port))
+        except OSError:
+            return True
+        return False
+
+
+def _looks_like_vols(port: int, timeout: float = 1.5) -> bool:
+    """Отвечает ли на порту это же приложение (заголовок X-Vols или HTML)."""
+    try:
+        import urllib.request
+        with urllib.request.urlopen(
+                f'http://127.0.0.1:{port}/', timeout=timeout) as resp:
+            if resp.headers.get('X-Vols') == '1':
+                return True
+            body = resp.read(4096).decode('utf-8', 'ignore')
+            return 'KMZ + GPON' in body
+    except Exception:
+        return False
+
+
+def _find_free_port(host: str = '127.0.0.1',
+                    start: int = 5001, end: int = 5100):
+    """Первый свободный порт в диапазоне; иначе — выданный системой."""
+    for port in range(start, end + 1):
+        if not _port_is_busy(host, port):
+            return port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((host, 0))
+            return sock.getsockname()[1]
+        except OSError:
+            return None
+
+
+def _console_pause(message: str = 'Нажмите Enter, чтобы закрыть окно...') -> None:
+    """Пауза, чтобы окно консоли не исчезло до прочтения сообщения."""
+    try:
+        input(message)
+    except (EOFError, KeyboardInterrupt):
+        time.sleep(5)
+
+
+def _console_ask(prompt: str, default: str = 'n') -> str:
+    try:
+        answer = input(prompt).strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        return default
+    return answer or default
+
+
+def _start_server(debug: bool) -> None:
+    """Запускает Flask на 5000 или предлагает свободный порт."""
+    host = '127.0.0.1'
+    port = 5000
+
+    if _port_is_busy(host, port):
+        if _looks_like_vols(port):
+            print()
+            print('=' * 64)
+            print('Приложение уже запущено.')
+            print(f'Откройте в браузере: http://{host}:{port}')
+            print('Если старая копия не отвечает — закройте процесс app.exe')
+            print('в диспетчере задач и запустите программу снова.')
+            print('=' * 64)
+            _console_pause()
+            return
+
+        print()
+        print('=' * 64)
+        print(f'Порт {port} занят другой программой.')
+        print('Можно запустить на свободном порту, но не запускайте')
+        print('одновременно два экземпляра приложения: они делят одни')
+        print('и те же файлы данных.')
+        print('=' * 64)
+        answer = _console_ask('Занять свободный порт? [y/N]: ', 'n')
+        if answer not in ('y', 'yes', 'д', 'да', '1'):
+            _console_pause('Работа завершена. Нажмите Enter...')
+            return
+        free = _find_free_port(host)
+        if free is None:
+            print('Свободный порт не найден. Закройте лишние программы.')
+            _console_pause()
+            return
+        port = free
+        print(f'Использую свободный порт {port}.')
+
+    print(f'Откройте в браузере: http://{host}:{port}')
+    try:
+        app.run(debug=debug, host=host, port=port)
+    except OSError as exc:
+        print()
+        print(f'[ОШИБКА] Не удалось запустить сервер: {exc}')
+        _console_pause()
+
+
 # ============================ Boot ============================
 
 _routes.load()
@@ -2082,4 +2189,4 @@ if __name__ == '__main__':
     # запускает второй процесс с другим _MEIPASS, а Werkzeug-отладчик
     # открывает интерактивное выполнение кода на локальном порту.
     debug = not getattr(sys, 'frozen', False) and os.environ.get('VOLS_DEBUG') == '1'
-    app.run(debug=debug, host='127.0.0.1', port=5000)
+    _start_server(debug)
