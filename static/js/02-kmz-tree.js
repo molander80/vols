@@ -5,6 +5,7 @@
    ========================================================================== */
 const _simplifiedCache = new WeakMap();
 const kmzSelectionLayer = L.layerGroup().addTo(map);
+let __lastSelectionKey = null;
 
 /* Выделение нескольких маршрутов рамкой (Ctrl + перетаскивание). */
 function kmzSegmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy){
@@ -74,6 +75,17 @@ function kmzSelectRoutesInBounds(bounds, add = true){
   return ids;
 }
 
+function kmzSelectedBranches(){
+  const known = new Set(G.onus.map(o => o.branch).filter(Boolean));
+  const out = new Set();
+  for (const r of K.routes){
+    if (!K.mergeMarked.has(r.id)) continue;
+    if (r.branch && known.has(r.branch)) out.add(r.branch);
+    else if (r.name && known.has(r.name)) out.add(r.name);
+  }
+  return out;
+}
+
 function kmzSelectionClear(){
   K.mergeMarked.clear();
   kmzRenderTree();
@@ -105,6 +117,13 @@ function kmzSelectionUpdate(){
   const count = K.mergeMarked.size;
   if ($('mapSelectionCount')) $('mapSelectionCount').textContent = `Выбрано: ${count}`;
   if (bar) bar.classList.toggle('hidden', count === 0);
+
+  // Оставляем на карте только ONU выбранных веток (без лишних пересчётов).
+  const key = [...K.mergeMarked].sort((a, b) => a - b).join(',');
+  if (key !== __lastSelectionKey){
+    __lastSelectionKey = key;
+    if (typeof gponApplyKmzLinkFilter === 'function') gponApplyKmzLinkFilter();
+  }
 }
 
 function kmzStringToColor(str){

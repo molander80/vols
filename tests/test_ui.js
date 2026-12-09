@@ -46,8 +46,9 @@ console.log('5) выделение рамкой');
 check('панель выделения', html.includes('id="mapSelectionBar"'));
 check('кнопка PDF выделенных', html.includes('id="mapSelectionPdf"'));
 check('снятие выделения', src.includes('kmzSelectionClear'));
+check('фильтр GPON по выделенным веткам', src.includes('kmzSelectedBranches'));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 19 проверок');
+console.log('\nOK: 20 проверок');

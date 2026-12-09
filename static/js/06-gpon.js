@@ -308,6 +308,8 @@ function gponApplyFilters(){
   const { status: fs, branch: fb } = G.filters;
   const activeStatus = fs.size > 0;
   const activeBranch = fb.size > 0;
+  const selectedBranches = kmzSelectedBranches();
+  const selectionActive = selectedBranches.size > 0;
 
   const wanted = new Map();
   for (const m of G.allMarkers){
@@ -315,6 +317,7 @@ function gponApplyFilters(){
     if (o.lat == null) continue;
     if (activeStatus && !fs.has(o._statusKey)) continue;
     if (activeBranch && !fb.has(o.branch)) continue;
+    if (selectionActive && !selectedBranches.has(o.branch)) continue;
     (wanted.get(o.branch) ?? wanted.set(o.branch, []).get(o.branch)).push(m);
   }
 
