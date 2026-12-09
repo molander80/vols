@@ -41,8 +41,9 @@ check('модальное окно PDF карты', html.includes('id="mapPdfMod
 console.log('4) фильтр GPON в PDF карты');
 check('ветка маршрута', src.includes('knownBranches'));
 check('расстояние до линии', src.includes('mapPdfDistanceToRoutes'));
+check('выбор масштаба карты', html.includes('id="mapPdfZoom"'));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 15 проверок');
+console.log('\nOK: 16 проверок');

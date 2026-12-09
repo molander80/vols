@@ -1023,6 +1023,7 @@ async function mapPdfBuild(){
   const expanded = mapPdfExpand(raw, buffer);
   const payload = {
     buffer_m: buffer,
+    zoom_offset: Number($('mapPdfZoom').value) || 0,
     include_gpon: $('mapPdfGpon').checked,
     include_list: $('mapPdfList').checked,
     onus: mapPdfCollectOnus(expanded, buffer),

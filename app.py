@@ -3011,9 +3011,9 @@ def reports_pdf() -> Any:
     return resp
 # ============================ PDF-фрагмент карты ============================
 
-MAP_PDF_WIDTH = 1600
-MAP_PDF_HEIGHT = 1000
-MAP_TILE_LIMIT = 80
+MAP_PDF_WIDTH = 2400
+MAP_PDF_HEIGHT = 1500
+MAP_TILE_LIMIT = 160
 
 
 def _lon_to_px(lon: float, zoom: int) -> float:
@@ -3176,7 +3176,7 @@ def _map_tile_source(base):
     return ('online', '', None)
 
 
-def _render_map_image(bbox, routes, closures, onus, base):
+def _render_map_image(bbox, routes, closures, onus, base, zoom_offset=0):
     from PIL import Image, ImageDraw, ImageFont
 
     width, height = MAP_PDF_WIDTH, MAP_PDF_HEIGHT
@@ -3191,6 +3191,7 @@ def _render_map_image(bbox, routes, closures, onus, base):
             zoom = min(zoom, max_zoom)
     if source in ('online', 'osm'):
         zoom = min(zoom, 19)
+    zoom = max(10, min(19, zoom + int(zoom_offset)))
 
     left = (_lon_to_px(west, zoom) + _lon_to_px(east, zoom)) / 2 - width / 2
     top = (_lat_to_px(north, zoom) + _lat_to_px(south, zoom)) / 2 - height / 2
@@ -3363,7 +3364,7 @@ def _clean_map_onus(raw, bbox):
     return out
 
 
-def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list):
+def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list, zoom_offset=0):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
@@ -3373,7 +3374,7 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list):
     )
     from xml.sax.saxutils import escape as xml_escape
 
-    img, meta = _render_map_image(bbox, routes, closures, onus, base)
+    img, meta = _render_map_image(bbox, routes, closures, onus, base, zoom_offset=zoom_offset)
     png = io.BytesIO()
     img.save(png, format='PNG')
     png.seek(0)
@@ -3393,8 +3394,8 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list):
         canvas.restoreState()
 
     doc = SimpleDocTemplate(
-        buf, pagesize=page, leftMargin=15 * mm, rightMargin=15 * mm,
-        topMargin=12 * mm, bottomMargin=15 * mm,
+        buf, pagesize=page, leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=8 * mm, bottomMargin=14 * mm,
         title=title, author='VOLS',
     )
     title_style = ParagraphStyle(
@@ -3416,11 +3417,11 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list):
             f'GPON: {len(onus)} · масштаб: z{meta["zoom"]}', sub),
     ]
 
-    max_w = page[0] - 30 * mm
+    max_w = page[0] - 24 * mm
     ratio = img.height / img.width
     img_w = max_w
     img_h = img_w * ratio
-    max_h = 150 * mm
+    max_h = 165 * mm
     if img_h > max_h:
         img_h = max_h
         img_w = img_h / ratio
@@ -3521,6 +3522,12 @@ def reports_map_pdf() -> Any:
         if bbox[0] <= float(c.get('lat') or 0) <= bbox[2]
         and bbox[1] <= float(c.get('lng') or 0) <= bbox[3]
     ]
+    try:
+        zoom_offset = int(payload.get('zoom_offset', 0))
+    except (TypeError, ValueError):
+        zoom_offset = 0
+    zoom_offset = max(-2, min(2, zoom_offset))
+
     onus = (_clean_map_onus(payload.get('onus'), bbox)
             if payload.get('include_gpon', True) else [])
     include_list = bool(payload.get('include_list', True))
@@ -3528,7 +3535,8 @@ def reports_map_pdf() -> Any:
     base = payload.get('base') if isinstance(payload.get('base'), dict) else None
 
     buf = _build_map_pdf(
-        bbox, routes, closures, onus, base, title, include_list)
+        bbox, routes, closures, onus, base, title, include_list,
+        zoom_offset=zoom_offset)
     resp = send_file(
         buf, mimetype='application/pdf', as_attachment=True,
         download_name=f'VOLS_map_{datetime.now().strftime("%Y-%m-%d")}.pdf',
