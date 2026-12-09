@@ -18,6 +18,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import storage
 import services
 import blueprints.state as state_mod  # noqa: E402
 
@@ -44,18 +45,18 @@ def write_state(path, marker):
 print('1) снимок при старте')
 TMP = tempfile.mkdtemp(prefix='vols-backup-')
 atexit.register(shutil.rmtree, TMP, True)
-services.STATE_FILE = os.path.join(TMP, 'state.json')
-state_mod.STATE_FILE = services.STATE_FILE
+storage.STATE_FILE = os.path.join(TMP, 'state.json')
+state_mod.STATE_FILE = storage.STATE_FILE
 BACKUP1 = os.path.join(TMP, 'backups')
 
 check('нет файла — нет копии', server._state_backup('startup') is None)
 
-write_state(services.STATE_FILE, 1)
+write_state(storage.STATE_FILE, 1)
 first = server._state_backup('startup')
 check('копия создана', bool(first) and os.path.isfile(first), first)
 check('копия в data/backups', first and os.path.dirname(first) == BACKUP1)
 check('содержимое совпадает',
-      open(first, 'rb').read() == open(services.STATE_FILE, 'rb').read())
+      open(first, 'rb').read() == open(storage.STATE_FILE, 'rb').read())
 
 print('2) без дублей')
 again = server._state_backup('startup')
@@ -64,7 +65,7 @@ check('файлов ровно один', len(glob.glob(os.path.join(BACKUP1, 's
 
 print('3) ротация до 10 копий')
 for marker in range(2, 16):
-    write_state(services.STATE_FILE, marker)
+    write_state(storage.STATE_FILE, marker)
     server._state_backup('startup')
 
 backups = sorted(glob.glob(os.path.join(BACKUP1, 'state-*.json')))
@@ -79,11 +80,11 @@ check('старые удалены',
 print('4) бэкап перед импортом')
 TMP2 = tempfile.mkdtemp(prefix='vols-backup-import-')
 atexit.register(shutil.rmtree, TMP2, True)
-services.STATE_FILE = os.path.join(TMP2, 'state.json')
-state_mod.STATE_FILE = services.STATE_FILE
+storage.STATE_FILE = os.path.join(TMP2, 'state.json')
+state_mod.STATE_FILE = storage.STATE_FILE
 BACKUP2 = os.path.join(TMP2, 'backups')
-write_state(services.STATE_FILE, 42)
-old_bytes = open(services.STATE_FILE, 'rb').read()
+write_state(storage.STATE_FILE, 42)
+old_bytes = open(storage.STATE_FILE, 'rb').read()
 
 client = server.app.test_client()
 new_payload = {'next_id': 7, 'routes': [], 'customFolders': ['Импорт'], 'closures': []}
@@ -98,7 +99,7 @@ backups = sorted(glob.glob(os.path.join(BACKUP2, 'state-*.json')))
 check('бэкап создан', len(backups) == 1, backups)
 check('в бэкапе прежнее состояние', open(backups[0], 'rb').read() == old_bytes)
 check('состояние заменено',
-      json.load(open(services.STATE_FILE, encoding='utf-8'))['next_id'] == 7)
+      json.load(open(storage.STATE_FILE, encoding='utf-8'))['next_id'] == 7)
 
 shutil.rmtree(TMP, ignore_errors=True)
 shutil.rmtree(TMP2, ignore_errors=True)

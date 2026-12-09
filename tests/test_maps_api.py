@@ -16,10 +16,11 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import map_render
 import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-maps-')
-services.MAPS_DIR = TMP
+map_render.MAPS_DIR = TMP
 import blueprints.maps as maps_mod
 maps_mod.MAPS_DIR = TMP
 

@@ -19,13 +19,14 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import storage
 import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-meta-')
 atexit.register(shutil.rmtree, TMP, True)
 
-services.STATE_FILE = os.path.join(TMP, 'state.json')
-server._routes.saver.path = services.STATE_FILE
+storage.STATE_FILE = os.path.join(TMP, 'state.json')
+server._routes.saver.path = storage.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes.clear()
@@ -89,7 +90,7 @@ check('есть LineStyle', bool(re.search(r'<LineStyle\b', kml)))
 check('есть цвет', '<color>ff' in kml, kml[:80])
 
 print('5) состояние без schemaVersion читается')
-with open(services.STATE_FILE, 'w', encoding='utf-8') as f:
+with open(storage.STATE_FILE, 'w', encoding='utf-8') as f:
     json.dump({'routes': [], 'customFolders': [], 'closures': []}, f)
 server._routes.load()
 check('схема подставлена при загрузке',

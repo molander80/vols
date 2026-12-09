@@ -14,7 +14,13 @@
 | Файл | Ответственность |
 |---|---|
 | `app.py` | создание Flask, CSRF/security/gzip, запуск Waitress, точка входа |
-| `services.py` | пути, `RoutesStore`/`GponStore`, валидаторы, KMZ, MBTiles, отчёты, PDF-карта |
+| `services.py` | фасад импорта общих сервисов (обратная совместимость) |
+| `storage.py` | пути, `RoutesStore`/`GponStore`, атомарная запись и бэкапы |
+| `validators.py` | геометрия маршрутов и валидация состояния |
+| `kmz_export.py` | разбор KMZ/KML, цвета и экспорт |
+| `gpon_status.py` | статусы GPON для карты и отчётов |
+| `reports.py` | Excel- и PDF-отчёты |
+| `map_render.py` | MBTiles/OSM, рендер и PDF-фрагмент карты |
 | `blueprints/common.py` | общие HTTP-помощники: загрузка JSON и замена состояния с бэкапом |
 | `blueprints/pages.py` | `/` и `/version` |
 | `blueprints/kmz.py` | маршруты, папки, импорт и экспорт KMZ |

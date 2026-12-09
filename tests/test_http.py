@@ -17,17 +17,17 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app  # noqa: E402
-import services  # noqa: E402
+import storage  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-http-')
 atexit.register(shutil.rmtree, TMP, True)
 
-services.STATE_FILE = os.path.join(TMP, 'state.json')
-services.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
-app._routes.saver.path = app.STATE_FILE
+storage.STATE_FILE = os.path.join(TMP, 'state.json')
+storage.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
+app._routes.saver.path = storage.STATE_FILE
 app._routes.saver.cancel()
 if hasattr(app._gpon, 'saver'):
-    app._gpon.saver.path = app.GPON_FILE
+    app._gpon.saver.path = storage.GPON_FILE
     app._gpon.saver.cancel()
 
 with app._routes._lock:
