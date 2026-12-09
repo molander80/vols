@@ -71,6 +71,22 @@ onus = [
      'status': 'Заблокирована', 'lat': 45.015, 'lng': 38.015},
 ]
 
+print('2б) сортировка ONU по веткам')
+mixed = [
+    {'branch': 'bdcom/GPON0/10', 'address': 'дом 10'},
+    {'branch': 'bdcom/GPON0/2', 'address': 'дом 2'},
+    {'branch': 'bdcom/GPON0/10', 'address': 'дом 2'},
+    {'branch': 'bdcom/GPON0/2', 'address': 'дом 10'},
+]
+ordered = server._sort_onus_for_report(mixed)
+check('сначала ветка, потом адрес',
+      [(o['branch'], o['address']) for o in ordered] == [
+          ('bdcom/GPON0/2', 'дом 2'),
+          ('bdcom/GPON0/2', 'дом 10'),
+          ('bdcom/GPON0/10', 'дом 2'),
+          ('bdcom/GPON0/10', 'дом 10'),
+      ], [(o['branch'], o['address']) for o in ordered])
+
 print('3) PDF по маршруту')
 r = client.post('/reports/map.pdf', json={
     'route_ids': [route['id']],

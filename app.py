@@ -2670,6 +2670,23 @@ def _gpon_status_key(status: Any) -> str:
     return 'other'
 
 
+def _natural_key(value: Any) -> list:
+    text = str(value or '')
+    return [int(part) if part.isdigit() else part.lower()
+            for part in re.split(r'(\d+)', text)]
+
+
+def _sort_onus_for_report(onus: list[dict]) -> list[dict]:
+    """ONU по веткам, внутри ветки — по адресу (числа естественно)."""
+    return sorted(
+        onus,
+        key=lambda o: (
+            _natural_key(o.get('branch')),
+            _natural_key(o.get('address')),
+        ),
+    )
+
+
 def _report_data() -> dict[str, Any]:
     routes = []
     folder_stats: dict[str, dict[str, float]] = {}
@@ -2810,7 +2827,7 @@ def _build_xlsx_report() -> io.BytesIO:
             REPORT_STATUS_LABELS[_gpon_status_key(o.get('status'))],
             o.get('lat'), o.get('lng'),
         )
-        for o in data['onus']
+        for o in _sort_onus_for_report(data['onus'])
     ]
     _xlsx_sheet(ws, ['Адрес', 'Логин', 'Ветка', 'Статус', 'Широта', 'Долгота'],
                 onu_rows, [42, 24, 28, 16, 12, 12])
@@ -3462,14 +3479,14 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list, zoom
 
     if include_list and onus:
         story.append(PageBreak())
-        story.append(Paragraph('GPON в кадре', h2))
-        rows = [['Адрес', 'Ветка']]
-        for o in onus[:1000]:
+        story.append(Paragraph('GPON в кадре — по веткам', h2))
+        rows = [['Ветка', 'Адрес']]
+        for o in _sort_onus_for_report(onus)[:1000]:
             rows.append([
+                Paragraph(xml_escape(o['branch'] or '—'), small),
                 Paragraph(xml_escape(o['address']), small),
-                Paragraph(xml_escape(o['branch']), small),
             ])
-        t = Table(rows, colWidths=[165 * mm, 95 * mm], repeatRows=1)
+        t = Table(rows, colWidths=[85 * mm, 175 * mm], repeatRows=1)
         t.setStyle(TableStyle([
             ('FONTNAME', (0, 0), (-1, -1), font),
             ('FONTNAME', (0, 0), (-1, 0), font_bold),
