@@ -27,9 +27,10 @@ function extractSource(name){
 const factory = new Function(
   extractSource('kmzSegmentsIntersect') + '\n' +
   extractSource('kmzRouteIntersectsRect') + '\n' +
-  'return { kmzSegmentsIntersect, kmzRouteIntersectsRect };'
+  extractSource('kmzPointSegDist') + '\n' +
+  'return { kmzSegmentsIntersect, kmzRouteIntersectsRect, kmzPointSegDist };'
 );
-const { kmzSegmentsIntersect, kmzRouteIntersectsRect } = factory();
+const { kmzSegmentsIntersect, kmzRouteIntersectsRect, kmzPointSegDist } = factory();
 
 let failed = 0;
 function check(name, cond){
@@ -55,8 +56,13 @@ check('маршрут далеко',
 check('пустой маршрут',
   !kmzRouteIntersectsRect({ segments: [] }, ...rect));
 
+console.log('3) расстояние до линии (Ctrl+клик)');
+check('точка на отрезке', kmzPointSegDist(5, 0, 0, 0, 10, 0) < 1e-9);
+check('точка рядом', Math.abs(kmzPointSegDist(5, 5, 0, 0, 10, 0) - 5) < 1e-9);
+check('точка за концом', kmzPointSegDist(15, 0, 0, 0, 10, 0) === 5);
+
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 8 проверок');
+console.log('\nOK: 11 проверок');

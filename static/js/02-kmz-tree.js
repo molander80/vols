@@ -690,10 +690,54 @@ function kmzSetFolderVisible(node, visible){
 }
 
 
-/* Ctrl + перетаскивание по карте — рамка выделения маршрутов. */
+/* Ctrl+клик по линии — выбрать/снять ветку; Ctrl+перетаскивание — рамка. */
+function kmzPointSegDist(px, py, x1, y1, x2, y2){
+  const dx = x2 - x1, dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  const t = len2
+    ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2))
+    : 0;
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function kmzRouteAtLatLng(latlng, tolerancePx = 10){
+  const click = map.latLngToLayerPoint(latlng);
+  let best = null;
+  let bestDist = tolerancePx;
+  for (const r of K.routes){
+    if (!kmzIsRouteShown(r)) continue;
+    for (const seg of r.segments || []){
+      let prev = null;
+      for (const p of seg){
+        const pt = map.latLngToLayerPoint(L.latLng(p[0], p[1]));
+        if (prev){
+          const d = kmzPointSegDist(click.x, click.y, prev.x, prev.y, pt.x, pt.y);
+          if (d <= bestDist){
+            bestDist = d;
+            best = r;
+          }
+        }
+        prev = pt;
+      }
+    }
+  }
+  return best;
+}
+
+function kmzToggleRouteSelection(id){
+  const r = K.routes.find(x => x.id === id);
+  if (!r) return;
+  const had = K.mergeMarked.has(id);
+  if (had) K.mergeMarked.delete(id);
+  else K.mergeMarked.add(id);
+  kmzRenderTree();
+  toast(had ? `Снято: ${r.name}` : `Выбрано: ${r.name}`, had ? 'info' : 'success');
+}
+
 (function initKmzBoxSelect(){
   const el = map.getContainer();
   let active = false;
+  let suppressClickUntil = 0;
 
   el.addEventListener('mousedown', ev => {
     if (!ev.ctrlKey || ev.button !== 0 || active) return;
@@ -702,37 +746,66 @@ function kmzSetFolderVisible(node, visible){
 
     ev.preventDefault();
     ev.stopPropagation();
+    suppressClickUntil = Date.now() + 900;
     active = true;
+
     const dragging = map.dragging.enabled();
     map.dragging.disable();
     el.style.userSelect = 'none';
 
-    const start = map.mouseEventToLatLng(ev);
-    const rect = L.rectangle(L.latLngBounds(start, start), {
-      color: '#f59e0b', weight: 2, opacity: 0.95, fill: true,
-      fillOpacity: 0.10, dashArray: '6 4', interactive: false,
-    }).addTo(map);
+    const startLatLng = map.mouseEventToLatLng(ev);
+    const startX = ev.clientX;
+    const startY = ev.clientY;
+    let moved = false;
+    let rect = null;
 
     const move = e => {
-      rect.setBounds(L.latLngBounds(start, map.mouseEventToLatLng(e)));
+      if (!moved && Math.hypot(e.clientX - startX, e.clientY - startY) > 5){
+        moved = true;
+        rect = L.rectangle(L.latLngBounds(startLatLng, startLatLng), {
+          color: '#f59e0b', weight: 2, opacity: 0.95, fill: true,
+          fillOpacity: 0.10, dashArray: '6 4', interactive: false,
+        }).addTo(map);
+      }
+      if (moved && rect){
+        rect.setBounds(L.latLngBounds(startLatLng, map.mouseEventToLatLng(e)));
+      }
     };
+
     const up = () => {
       document.removeEventListener('mousemove', move);
       document.removeEventListener('mouseup', up);
       el.style.userSelect = '';
       if (dragging) map.dragging.enable();
-      const bounds = rect.getBounds();
-      map.removeLayer(rect);
       active = false;
-      kmzSelectRoutesInBounds(bounds, true);
+
+      if (moved && rect){
+        const bounds = rect.getBounds();
+        map.removeLayer(rect);
+        kmzSelectRoutesInBounds(bounds, true);
+        return;
+      }
+
+      const route = kmzRouteAtLatLng(startLatLng, 10);
+      if (route){
+        kmzToggleRouteSelection(route.id);
+      } else {
+        notify('Ctrl+клик — по линии ветки; Ctrl+перетаскивание — рамка');
+      }
     };
+
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
   }, true);
+
+  el.addEventListener('click', ev => {
+    if (ev.ctrlKey && Date.now() < suppressClickUntil){
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
 })();
-/* ==========================================================================
-   KMZ — API HELPERS + LOADING
-   ========================================================================== */
+
 const kmzFolderAdd = (path) =>
   api.post('/folders', { path })
     .catch(e => console.warn('folder add failed', e));
