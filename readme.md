@@ -18,13 +18,17 @@
 | `storage.py` | фасад хранилищ и настроек |
 | `settings.py` | пути и константы (единый источник) |
 | `backups.py` | `DebouncedSaver`, атомарная запись и ротация бэкапов |
-| `routes_store.py` | `RoutesStore`: маршруты, муфты, корзина |
+| `routes_store.py` | `RoutesStore`: маршруты и папки |
+| `closures_store.py` | `ClosuresMixin`: муфты и папки муфт |
+| `trash_store.py` | `TrashMixin`: корзина и восстановление |
 | `gpon_store.py` | `GponStore` и компактное хранение ONU |
 | `validators.py` | геометрия маршрутов и валидация состояния |
 | `kmz_export.py` | разбор KMZ/KML, цвета и экспорт |
 | `gpon_status.py` | статусы GPON для карты и отчётов |
 | `reports.py` | Excel- и PDF-отчёты |
-| `map_render.py` | MBTiles/OSM, рендер и PDF-фрагмент карты |
+| `map_tiles.py` | MBTiles/OSM, тайлы, геометрия и рендер подложки |
+| `map_pdf.py` | сборка PDF-фрагмента карты |
+| `map_render.py` | фасад рендера карты |
 | `blueprints/common.py` | общие HTTP-помощники: загрузка JSON и замена состояния с бэкапом |
 | `blueprints/pages.py` | `/` и `/version` |
 | `blueprints/kmz.py` | маршруты, папки, импорт и экспорт KMZ |
