@@ -15,13 +15,14 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-map-pdf-')
 atexit.register(shutil.rmtree, TMP, True)
 
-server.STATE_FILE = os.path.join(TMP, 'state.json')
-server._routes.saver.path = server.STATE_FILE
+services.STATE_FILE = os.path.join(TMP, 'state.json')
+server._routes.saver.path = services.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes.clear()
@@ -135,7 +136,7 @@ from PIL import Image, ImageDraw  # noqa: E402
 
 maps_dir = os.path.join(TMP, 'maps')
 os.makedirs(maps_dir, exist_ok=True)
-server.MAPS_DIR = maps_dir
+services.MAPS_DIR = maps_dir
 mbtiles = os.path.join(maps_dir, 'test.mbtiles')
 conn = sqlite3.connect(mbtiles)
 conn.execute('CREATE TABLE metadata (name TEXT, value TEXT)')

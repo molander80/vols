@@ -4,11 +4,25 @@
 карта, дерево маршрутов KMZ/KML, метки ONU по адресам. Работает офлайн, данные
 хранит на диске рядом с `.exe`, в интернет ходит только за тайлами карты.
 
-- Бэкенд: Flask, [`app.py`](app.py) с шестью blueprints (pages, kmz, closures, state, gpon, maps)
+- Бэкенд: Flask; [`app.py`](app.py) — точка входа и HTTP-обвязка, [`services.py`](services.py) — хранилища и общие helper-функции, [`blueprints/`](blueprints) — HTTP-маршруты
 - Фронтенд: [`templates/index.html`](templates/index.html) + модули [`static/js/`](static/js) + [`static/app.js`](static/app.js) (инициализация), без сборщика
 - Библиотеки (Leaflet, markercluster, XLSX) лежат в [`static/`](static) и раздаются локально
 - Сборка: PyInstaller onefile → `dist\app.exe`
 
+### Структура бэкенда
+
+| Файл | Ответственность |
+|---|---|
+| `app.py` | создание Flask, CSRF/security/gzip, запуск Waitress, точка входа |
+| `services.py` | пути, `RoutesStore`/`GponStore`, валидаторы, KMZ, MBTiles, отчёты, PDF-карта |
+| `blueprints/common.py` | общие HTTP-помощники: загрузка JSON и замена состояния с бэкапом |
+| `blueprints/pages.py` | `/` и `/version` |
+| `blueprints/kmz.py` | маршруты, папки, импорт и экспорт KMZ |
+| `blueprints/closures.py` | муфты и папки муфт |
+| `blueprints/state.py` | импорт/экспорт состояния и корзина |
+| `blueprints/gpon.py` | состояние GPON |
+| `blueprints/maps.py` | офлайн-карты MBTiles |
+| `blueprints/reports.py` | Excel/PDF-отчёты и PDF-карта |
 ### Модули фронтенда
 
 | Файл | Ответственность |

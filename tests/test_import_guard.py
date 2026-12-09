@@ -17,15 +17,22 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-import-check-')
 # временная папка с подменённым состоянием должна исчезать при любом исходе
 atexit.register(shutil.rmtree, TMP, True)
-server.STATE_FILE = os.path.join(TMP, 'state.json')
-server.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
-server._routes.saver.path = server.STATE_FILE
-server._gpon.saver.path = server.GPON_FILE
+services.STATE_FILE = os.path.join(TMP, 'state.json')
+services.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
+import blueprints.state as state_mod
+import blueprints.gpon as gpon_mod
+state_mod.STATE_FILE = services.STATE_FILE
+state_mod.GPON_FILE = services.GPON_FILE
+gpon_mod.GPON_FILE = services.GPON_FILE
+gpon_mod.STATE_FILE = services.STATE_FILE
+server._routes.saver.path = services.STATE_FILE
+server._gpon.saver.path = services.GPON_FILE
 server._routes.routes.clear()
 server._routes.custom_folders.clear()
 server._gpon.reset()
@@ -64,16 +71,16 @@ check('gpon state valid',
           {'geo': {}, 'onus': [], 'geoFiles': [], 'vgFile': None}) is None)
 
 print('2) мусор вместо JSON не портит файл')
-write(server.STATE_FILE, '{"routes": [], "next_id": 1, "customFolders": []}')
+write(services.STATE_FILE, '{"routes": [], "next_id": 1, "customFolders": []}')
 r = client.post('/state/import', data={'file': (io.BytesIO(b'not json'), 'state.json')},
                 content_type='multipart/form-data')
 check('bad json -> 400', r.status_code == 400, r.get_json())
-check('file untouched', json.loads(read(server.STATE_FILE))['routes'] == [])
+check('file untouched', json.loads(read(services.STATE_FILE))['routes'] == [])
 
 print('3) не-объект JSON отклоняется')
 r = post_json('/state/import', [1, 2, 3])
 check('list payload -> 400', r.status_code == 400, r.get_json())
-check('file untouched', json.loads(read(server.STATE_FILE))['routes'] == [])
+check('file untouched', json.loads(read(services.STATE_FILE))['routes'] == [])
 
 print('4) битые маршруты отклоняются')
 r = post_json('/state/import', {'routes': [{'id': 'x'}]})
@@ -82,7 +89,7 @@ r = post_json('/state/import', {'routes': [{'id': 1, 'points': 'nope'}]})
 check('bad points -> 400', r.status_code == 400, r.get_json())
 r = post_json('/state/import', {'routes': [], 'customFolders': 'x'})
 check('bad customFolders -> 400', r.status_code == 400, r.get_json())
-check('file untouched', json.loads(read(server.STATE_FILE))['routes'] == [])
+check('file untouched', json.loads(read(services.STATE_FILE))['routes'] == [])
 
 print('5) валидный импорт применяется и делает бэкап')
 payload = {
@@ -100,19 +107,19 @@ body = r.get_json()
 check('valid import -> 200', r.status_code == 200, body)
 check('routes loaded', body.get('routes') == 2, body)
 check('folders loaded', body.get('folders') == 1, body)
-check('file on disk updated', len(json.loads(read(server.STATE_FILE))['routes']) == 2)
-check('backup created', os.path.exists(server.STATE_FILE + '.bak'))
+check('file on disk updated', len(json.loads(read(services.STATE_FILE))['routes']) == 2)
+check('backup created', os.path.exists(services.STATE_FILE + '.bak'))
 check('GET /routes returns 2', len(client.get('/routes').get_json()) == 2)
 
 print('6) битый GPON-импорт не портит файл')
-write(server.GPON_FILE, '{"geo": {}, "onus": [], "geoFiles": [], "vgFile": null}')
+write(services.GPON_FILE, '{"geo": {}, "onus": [], "geoFiles": [], "vgFile": null}')
 r = post_json('/gpon/state/import', {'geo': {'addr': {'lat': 'abc', 'lng': 1}}})
 check('bad geo -> 400', r.status_code == 400, r.get_json())
 r = post_json('/gpon/state/import', {'geo': [], 'onus': []})
 check('geo not object -> 400', r.status_code == 400, r.get_json())
 r = post_json('/gpon/state/import', {'geo': {}, 'onus': 'x'})
 check('bad onus -> 400', r.status_code == 400, r.get_json())
-check('gpon file untouched', json.loads(read(server.GPON_FILE))['onus'] == [])
+check('gpon file untouched', json.loads(read(services.GPON_FILE))['onus'] == [])
 
 print('7) валидный GPON-импорт применяется')
 r = post_json('/gpon/state/import', {

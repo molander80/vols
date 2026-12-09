@@ -15,10 +15,13 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-maps-')
-server.MAPS_DIR = TMP
+services.MAPS_DIR = TMP
+import blueprints.maps as maps_mod
+maps_mod.MAPS_DIR = TMP
 
 PNG = b'\x89PNG\r\n\x1a\n' + b'\x00' * 24
 

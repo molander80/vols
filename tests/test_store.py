@@ -17,7 +17,8 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-store-')
 failures = []
@@ -120,8 +121,8 @@ check('файл читается как JSON', data.get('items') == list(range(5
 check('временный .tmp убран', not os.path.exists(path + '.tmp'))
 
 print('6) эндпоинт /folders/move')
-server.STATE_FILE = os.path.join(TMP, 'api_state.json')
-server._routes.saver.path = server.STATE_FILE
+services.STATE_FILE = os.path.join(TMP, 'api_state.json')
+server._routes.saver.path = services.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes = {

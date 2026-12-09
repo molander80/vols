@@ -14,11 +14,12 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-closures-')
-server.STATE_FILE = os.path.join(TMP, 'state.json')
-server._routes.saver.path = server.STATE_FILE
+services.STATE_FILE = os.path.join(TMP, 'state.json')
+server._routes.saver.path = services.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.closures = {}
@@ -83,7 +84,7 @@ check('удаление несуществующей безопасно', r.stat
 
 print('6) сохранение на диск')
 server._routes.saver.flush()
-with open(server.STATE_FILE, encoding='utf-8') as f:
+with open(services.STATE_FILE, encoding='utf-8') as f:
     saved = json.load(f)
 check('closures в файле', len(saved.get('closures', [])) == 1, saved.get('closures'))
 check('поля сохранены', saved['closures'][0]['name'] == 'Муфта A',

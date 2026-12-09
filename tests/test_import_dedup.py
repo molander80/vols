@@ -16,15 +16,18 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-dedup-')
 atexit.register(shutil.rmtree, TMP, True)
 
-server.STATE_FILE = os.path.join(TMP, 'state.json')
-server.UPLOAD_DIR = os.path.join(TMP, 'uploads')
-os.makedirs(server.UPLOAD_DIR, exist_ok=True)
-server._routes.saver.path = server.STATE_FILE
+services.STATE_FILE = os.path.join(TMP, 'state.json')
+services.UPLOAD_DIR = os.path.join(TMP, 'uploads')
+import blueprints.kmz as kmz_mod
+kmz_mod.UPLOAD_DIR = services.UPLOAD_DIR
+os.makedirs(services.UPLOAD_DIR, exist_ok=True)
+server._routes.saver.path = services.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes.clear()

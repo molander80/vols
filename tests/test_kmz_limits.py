@@ -15,7 +15,8 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-import app as server  # noqa: E402
+import app as server
+import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-kmz-')
 atexit.register(shutil.rmtree, TMP, True)
@@ -57,13 +58,13 @@ class limits:
             self.values['KMZ_MAX_ENTRIES'] = entries
 
     def __enter__(self):
-        self.saved = {k: getattr(server, k) for k in self.values}
+        self.saved = {k: getattr(services, k) for k in self.values}
         for k, v in self.values.items():
-            setattr(server, k, v)
+            setattr(services, k, v)
 
     def __exit__(self, *exc):
         for k, v in self.saved.items():
-            setattr(server, k, v)
+            setattr(services, k, v)
 
 
 print('1) обычный KMZ')
@@ -103,8 +104,8 @@ check('не падает', server.parse_route_file(bad, '.kmz') == [])
 
 print('7) лимиты возвращаются на место')
 check('KMZ_MAX_KML_BYTES восстановлен',
-      server.KMZ_MAX_KML_BYTES == 256 * 1024 * 1024, server.KMZ_MAX_KML_BYTES)
-check('KMZ_MAX_ENTRIES восстановлен', server.KMZ_MAX_ENTRIES == 10_000)
+      services.KMZ_MAX_KML_BYTES == 256 * 1024 * 1024, services.KMZ_MAX_KML_BYTES)
+check('KMZ_MAX_ENTRIES восстановлен', services.KMZ_MAX_ENTRIES == 10_000)
 
 print()
 if failures:
