@@ -38,8 +38,11 @@ check('модальное окно отчётов', html.includes('id="reportsMo
 console.log('3) PDF карты');
 check('кнопка PDF карты', html.includes('id="btnMapPdf"'));
 check('модальное окно PDF карты', html.includes('id="mapPdfModal"'));
+console.log('4) фильтр GPON в PDF карты');
+check('ветка маршрута', src.includes('knownBranches'));
+check('расстояние до линии', src.includes('mapPdfDistanceToRoutes'));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 13 проверок');
+console.log('\nOK: 15 проверок');

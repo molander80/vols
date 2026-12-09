@@ -3206,36 +3206,32 @@ def _render_map_image(bbox, routes, closures, onus, base):
         return (_lon_to_px(lon, zoom) - left, _lat_to_px(lat, zoom) - top)
 
     # --- подложка ---
-    tiles = []
-    for _ in range(3):
-        left = (_lon_to_px(west, zoom) + _lon_to_px(east, zoom)) / 2 - width / 2
-        top = (_lat_to_px(north, zoom) + _lat_to_px(south, zoom)) / 2 - height / 2
-        x0 = int(math.floor(left / 256))
-        y0 = int(math.floor(top / 256))
-        x1 = int(math.floor((left + width) / 256))
-        y1 = int(math.floor((top + height) / 256))
-        max_index = 2 ** zoom - 1
-        tiles = [
+    def load_and_paste(src_kind, src_path, src_provider, z, left_px, top_px):
+        x0 = int(math.floor(left_px / 256))
+        y0 = int(math.floor(top_px / 256))
+        x1 = int(math.floor((left_px + width) / 256))
+        y1 = int(math.floor((top_px + height) / 256))
+        max_index = 2 ** z - 1
+        tile_list = [
             (tx, ty)
             for tx in range(x0, x1 + 1)
             for ty in range(y0, y1 + 1)
             if 0 <= tx <= max_index and 0 <= ty <= max_index
         ]
-        if len(tiles) <= MAP_TILE_LIMIT:
-            break
-        zoom -= 1
+        if len(tile_list) > MAP_TILE_LIMIT:
+            return 0
 
-    def load_tile(tx, ty):
-        if source == 'mbtiles' and path:
-            return tx, ty, _tile_from_mbtiles(path, zoom, tx, ty)
-        if source == 'online':
-            return tx, ty, _tile_from_osm(provider, zoom, tx, ty)
-        return tx, ty, None
+        def load_one(tx, ty):
+            if src_kind == 'mbtiles' and src_path:
+                return tx, ty, _tile_from_mbtiles(src_path, z, tx, ty)
+            if src_kind == 'online':
+                return tx, ty, _tile_from_osm(src_provider, z, tx, ty)
+            return tx, ty, None
 
-    if tiles:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=8) as pool:
-            loaded = list(pool.map(lambda pos: load_tile(*pos), tiles))
+            loaded = list(pool.map(lambda pos: load_one(*pos), tile_list))
+        placed = 0
         for tx, ty, data in loaded:
             if not data:
                 continue
@@ -3243,7 +3239,36 @@ def _render_map_image(bbox, routes, closures, onus, base):
                 tile = Image.open(io.BytesIO(data)).convert('RGB')
             except Exception:
                 continue
-            img.paste(tile, (int(tx * 256 - left), int(ty * 256 - top)))
+            img.paste(tile, (int(tx * 256 - left_px), int(ty * 256 - top_px)))
+            placed += 1
+        return placed
+
+    for _ in range(3):
+        left = (_lon_to_px(west, zoom) + _lon_to_px(east, zoom)) / 2 - width / 2
+        top = (_lat_to_px(north, zoom) + _lat_to_px(south, zoom)) / 2 - height / 2
+        x0 = int(math.floor(left / 256))
+        y0 = int(math.floor(top / 256))
+        x1 = int(math.floor((left + width) / 256))
+        y1 = int(math.floor((top + height) / 256))
+        if (x1 - x0 + 1) * (y1 - y0 + 1) <= MAP_TILE_LIMIT:
+            break
+        zoom -= 1
+    placed = load_and_paste(source, path, provider, zoom, left, top)
+
+    # Если выбранная подложка не дала ни одного тайла (нет файла/зума/сети),
+    # пробуем онлайн-OSM — лучше карта, чем пустой фон.
+    if placed == 0:
+        for fallback in ('OSM.org', 'OSM DE', 'Esri Улицы', 'Carto Светлая'):
+            if fallback == provider:
+                continue
+            placed = load_and_paste('online', None, fallback, zoom, left, top)
+            if placed:
+                source, provider, path = 'online', fallback, None
+                break
+
+    if placed == 0:
+        draw.text((24, 24), 'Подложка недоступна', fill=(100, 116, 139),
+                  font=label_font)
 
     # --- маршруты ---
     for r in routes:

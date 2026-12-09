@@ -949,13 +949,63 @@ function mapPdfExpand(bbox, meters){
   };
 }
 
-function mapPdfCollectOnus(bbox){
+function mapPdfSegDistanceM(lat, lng, a, b){
+  const lat0 = (a[0] + b[0] + lat) / 3 * Math.PI / 180;
+  const mPerLon = 111320 * Math.cos(lat0);
+  const ax = a[1] * mPerLon, ay = a[0] * 111320;
+  const bx = b[1] * mPerLon, by = b[0] * 111320;
+  const px = lng * mPerLon, py = lat * 111320;
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+function mapPdfDistanceToRoutes(lat, lng){
+  let best = Infinity;
+  for (const r of K.routes){
+    if (!__mapPdfRouteIds?.includes(r.id)) continue;
+    for (const seg of r.segments || []){
+      for (let i = 0; i + 1 < seg.length; i++){
+        best = Math.min(best, mapPdfSegDistanceM(lat, lng, seg[i], seg[i + 1]));
+      }
+    }
+  }
+  return best;
+}
+
+function mapPdfCollectOnus(bbox, maxMeters){
   if (!$('mapPdfGpon').checked) return [];
+
+  const branches = new Set();
+  const knownBranches = new Set(
+    G.onus.map(o => o.branch).filter(Boolean));
+  if (__mapPdfRouteIds){
+    for (const r of K.routes){
+      if (!__mapPdfRouteIds.includes(r.id)) continue;
+      // Ветка может быть в поле branch, а может совпадать с именем
+      // маршрута (KMZ-маршруты bdcom-.../GPON0/N).
+      if (r.branch && knownBranches.has(r.branch)) branches.add(r.branch);
+      else if (r.name && knownBranches.has(r.name)) branches.add(r.name);
+    }
+  }
+  const branchMatches = branches.size > 0;
+
   const out = [];
   for (const o of G.onus){
     if (o.lat == null || o.lng == null) continue;
     if (o.lat < bbox.south || o.lat > bbox.north) continue;
     if (o.lng < bbox.west || o.lng > bbox.east) continue;
+
+    // Если у маршрута есть ветка GPON — берём только её ONU.
+    if (branchMatches && !branches.has(o.branch)) continue;
+
+    // И не весь прямоугольник, а только точки рядом с линией маршрута.
+    if (__mapPdfRouteIds && maxMeters &&
+        mapPdfDistanceToRoutes(o.lat, o.lng) > maxMeters + 50){
+      continue;
+    }
+
     out.push({
       address: o.address, login: o.login, branch: o.branch,
       status: o.status, lat: o.lat, lng: o.lng,
@@ -975,7 +1025,7 @@ async function mapPdfBuild(){
     buffer_m: buffer,
     include_gpon: $('mapPdfGpon').checked,
     include_list: $('mapPdfList').checked,
-    onus: mapPdfCollectOnus(expanded),
+    onus: mapPdfCollectOnus(expanded, buffer),
     base: K.baseSel || { kind: 'online' },
     title: __mapPdfRouteIds ? 'PDF участка: маршрут' : 'PDF текущего вида карты',
   };
