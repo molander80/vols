@@ -17,12 +17,13 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import settings
 import storage
 import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-routes-api-')
-storage.STATE_FILE = os.path.join(TMP, 'state.json')
-server._routes.saver.path = storage.STATE_FILE
+settings.STATE_FILE = os.path.join(TMP, 'state.json')
+server._routes.saver.path = settings.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes = {}
@@ -85,7 +86,7 @@ for name, payload in bad:
 
 print('5) сохранение на диск')
 server._routes.saver.flush()
-with open(storage.STATE_FILE, encoding='utf-8') as f:
+with open(settings.STATE_FILE, encoding='utf-8') as f:
     saved = json.load(f)
 check('в файле 4 маршрута', len(saved.get('routes', [])) == 4, len(saved.get('routes', [])))
 check('next_id на диске', saved.get('next_id') == 5, saved.get('next_id'))

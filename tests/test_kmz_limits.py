@@ -16,6 +16,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import settings
 import kmz_export
 import services  # noqa: E402
 
@@ -59,13 +60,13 @@ class limits:
             self.values['KMZ_MAX_ENTRIES'] = entries
 
     def __enter__(self):
-        self.saved = {k: getattr(kmz_export, k) for k in self.values}
+        self.saved = {k: getattr(settings, k) for k in self.values}
         for k, v in self.values.items():
-            setattr(kmz_export, k, v)
+            setattr(settings, k, v)
 
     def __exit__(self, *exc):
         for k, v in self.saved.items():
-            setattr(kmz_export, k, v)
+            setattr(settings, k, v)
 
 
 print('1) обычный KMZ')
@@ -105,8 +106,8 @@ check('не падает', server.parse_route_file(bad, '.kmz') == [])
 
 print('7) лимиты возвращаются на место')
 check('KMZ_MAX_KML_BYTES восстановлен',
-      kmz_export.KMZ_MAX_KML_BYTES == 256 * 1024 * 1024, kmz_export.KMZ_MAX_KML_BYTES)
-check('KMZ_MAX_ENTRIES восстановлен', kmz_export.KMZ_MAX_ENTRIES == 10_000)
+      settings.KMZ_MAX_KML_BYTES == 256 * 1024 * 1024, settings.KMZ_MAX_KML_BYTES)
+check('KMZ_MAX_ENTRIES восстановлен', settings.KMZ_MAX_ENTRIES == 10_000)
 
 print()
 if failures:

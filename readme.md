@@ -4,7 +4,7 @@
 карта, дерево маршрутов KMZ/KML, метки ONU по адресам. Работает офлайн, данные
 хранит на диске рядом с `.exe`, в интернет ходит только за тайлами карты.
 
-- Бэкенд: Flask; [`app.py`](app.py) — точка входа и HTTP-обвязка, [`services.py`](services.py) — хранилища и общие helper-функции, [`blueprints/`](blueprints) — HTTP-маршруты
+- Бэкенд: Flask; [`app.py`](app.py) — точка входа и HTTP-обвязка, доменные модули (`settings`, `backups`, `routes_store`, `gpon_store`, `validators`, `kmz_export`, `reports`, `map_render`) и [`blueprints/`](blueprints)
 - Фронтенд: [`templates/index.html`](templates/index.html) + модули [`static/js/`](static/js) + [`static/app.js`](static/app.js) (инициализация), без сборщика
 - Библиотеки (Leaflet, markercluster, XLSX) лежат в [`static/`](static) и раздаются локально
 - Сборка: PyInstaller onefile → `dist\app.exe`
@@ -15,7 +15,11 @@
 |---|---|
 | `app.py` | создание Flask, CSRF/security/gzip, запуск Waitress, точка входа |
 | `services.py` | фасад импорта общих сервисов (обратная совместимость) |
-| `storage.py` | пути, `RoutesStore`/`GponStore`, атомарная запись и бэкапы |
+| `storage.py` | фасад хранилищ и настроек |
+| `settings.py` | пути и константы (единый источник) |
+| `backups.py` | `DebouncedSaver`, атомарная запись и ротация бэкапов |
+| `routes_store.py` | `RoutesStore`: маршруты, муфты, корзина |
+| `gpon_store.py` | `GponStore` и компактное хранение ONU |
 | `validators.py` | геометрия маршрутов и валидация состояния |
 | `kmz_export.py` | разбор KMZ/KML, цвета и экспорт |
 | `gpon_status.py` | статусы GPON для карты и отчётов |

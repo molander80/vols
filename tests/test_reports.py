@@ -17,17 +17,18 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import settings
 import storage
 import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-reports-')
 atexit.register(shutil.rmtree, TMP, True)
 
-storage.STATE_FILE = os.path.join(TMP, 'state.json')
-storage.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
-server._routes.saver.path = storage.STATE_FILE
+settings.STATE_FILE = os.path.join(TMP, 'state.json')
+settings.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
+server._routes.saver.path = settings.STATE_FILE
 server._routes.saver.cancel()
-server._gpon.saver.path = storage.GPON_FILE
+server._gpon.saver.path = settings.GPON_FILE
 server._gpon.saver.cancel()
 with server._routes._lock:
     server._routes.routes.clear()

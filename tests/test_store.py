@@ -18,6 +18,7 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import settings
 import storage
 import services  # noqa: E402
 
@@ -122,8 +123,8 @@ check('файл читается как JSON', data.get('items') == list(range(5
 check('временный .tmp убран', not os.path.exists(path + '.tmp'))
 
 print('6) эндпоинт /folders/move')
-storage.STATE_FILE = os.path.join(TMP, 'api_state.json')
-server._routes.saver.path = storage.STATE_FILE
+settings.STATE_FILE = os.path.join(TMP, 'api_state.json')
+server._routes.saver.path = settings.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes = {

@@ -16,18 +16,18 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app as server
+import settings
 import storage
 import services  # noqa: E402
 
 TMP = tempfile.mkdtemp(prefix='vols-trash-')
 atexit.register(shutil.rmtree, TMP, True)
 
-storage.STATE_FILE = os.path.join(TMP, 'state.json')
-storage.UPLOAD_DIR = os.path.join(TMP, 'uploads')
+settings.STATE_FILE = os.path.join(TMP, 'state.json')
+settings.UPLOAD_DIR = os.path.join(TMP, 'uploads')
 import blueprints.kmz as kmz_mod
-kmz_mod.UPLOAD_DIR = storage.UPLOAD_DIR
-os.makedirs(storage.UPLOAD_DIR, exist_ok=True)
-server._routes.saver.path = storage.STATE_FILE
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+server._routes.saver.path = settings.STATE_FILE
 server._routes.saver.cancel()
 with server._routes._lock:
     server._routes.routes.clear()
@@ -119,7 +119,7 @@ print('6) корзина сохраняется в state.json')
 route3 = make_route('Для файла')
 client.delete(f"/route/{route3['id']}")
 server._routes.saver.flush()
-with open(storage.STATE_FILE, encoding='utf-8') as f:
+with open(settings.STATE_FILE, encoding='utf-8') as f:
     saved = json.load(f)
 check('trash в файле', len(saved.get('trash', [])) == 1, saved.get('trash'))
 check('данные удалённого в файле',
