@@ -10,6 +10,7 @@ import sqlite3
 import zipfile
 
 from services import *
+import settings
 
 bp = Blueprint('maps', __name__)
 
@@ -26,7 +27,7 @@ def maps_upload_route() -> Any:
     if not name:
         return jsonify({'error': 'only .mbtiles files are supported'}), 400
 
-    dest = os.path.join(MAPS_DIR, name)
+    dest = os.path.join(settings.MAPS_DIR, name)
     tmp = dest + '.part'
     upload.save(tmp)
     try:

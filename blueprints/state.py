@@ -10,6 +10,7 @@ import os
 import shutil
 
 from services import *
+import settings
 from blueprints.common import _json_upload_payload, _replace_state_file
 
 bp = Blueprint('state', __name__)
@@ -57,9 +58,9 @@ def trash_purge_route() -> Any:
 
 @bp.route('/state/export', methods=['GET'])
 def state_export() -> Any:
-    if not os.path.exists(STATE_FILE):
+    if not os.path.exists(settings.STATE_FILE):
         return jsonify({'routes': [], 'customFolders': [], 'next_id': 1})
-    return send_file(STATE_FILE, mimetype='application/json',
+    return send_file(settings.STATE_FILE, mimetype='application/json',
                      as_attachment=True, download_name='state.json')
 
 @bp.route('/state/import', methods=['POST'])
@@ -74,7 +75,7 @@ def state_import() -> Any:
 
     # страховка: перед импортом сохраняем текущее состояние отдельной копией
     _state_backup('import')
-    error = _replace_state_file(STATE_FILE, payload, _routes.saver.cancel, _routes.load)
+    error = _replace_state_file(settings.STATE_FILE, payload, _routes.saver.cancel, _routes.load)
     if error:
         return error
 

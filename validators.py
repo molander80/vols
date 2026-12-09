@@ -7,12 +7,12 @@ import math
 import re
 import types
 
-from storage import *
+import settings
 
 def _closure_folder(path):
     """Нормализует папку муфты: пустая -> корневая «Муфты»."""
     path = (path or '').strip().strip('/')
-    return path or CLOSURE_ROOT
+    return path or settings.CLOSURE_ROOT
 
 def _points_to_segments(points):
     """Полилиния -> цепочка отрезков."""
@@ -257,10 +257,10 @@ def _validate_routes_state(payload: dict):
         if r.get('branch') is not None and not isinstance(r['branch'], str):
             return f'routes[{i}].branch must be a string or null'
 
-    schema = payload.get('schemaVersion', SCHEMA_VERSION)
+    schema = payload.get('schemaVersion', settings.SCHEMA_VERSION)
     if not isinstance(schema, int) or isinstance(schema, bool):
         return 'schemaVersion must be an integer'
-    if schema > SCHEMA_VERSION:
+    if schema > settings.SCHEMA_VERSION:
         return f'unsupported schemaVersion {schema}'
 
     folders = payload.get('customFolders', [])

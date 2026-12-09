@@ -11,7 +11,7 @@ import types
 import urllib.request
 from datetime import datetime
 
-from storage import *
+import settings
 from validators import *
 from kmz_export import *
 from gpon_status import *
@@ -96,11 +96,11 @@ def _mbtiles_info(path):
 def _maps_list():
     items = []
     try:
-        names = sorted(os.listdir(MAPS_DIR))
+        names = sorted(os.listdir(settings.MAPS_DIR))
     except OSError:
         return items
     for fn in names:
-        path = os.path.join(MAPS_DIR, fn)
+        path = os.path.join(settings.MAPS_DIR, fn)
         if os.path.isfile(path) and fn.lower().endswith('.mbtiles'):
             info = _mbtiles_info(path)
             if info:
@@ -111,7 +111,7 @@ def _map_file(name):
     safe = _safe_map_filename(name)
     if not safe:
         return None
-    path = os.path.join(MAPS_DIR, safe)
+    path = os.path.join(settings.MAPS_DIR, safe)
     return path if os.path.isfile(path) else None
 
 MAP_PDF_WIDTH = 2400

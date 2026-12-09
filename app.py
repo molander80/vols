@@ -18,6 +18,7 @@ import time
 from flask import Flask, Response, jsonify, request
 
 from services import *
+import settings
 from services import resource_path
 
 from blueprints.pages import bp as pages_bp
@@ -28,9 +29,9 @@ from blueprints.gpon import bp as gpon_bp
 from blueprints.maps import bp as maps_bp
 from blueprints.reports import bp as reports_bp
 
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-os.makedirs(DATA_DIR, exist_ok=True)
-os.makedirs(MAPS_DIR, exist_ok=True)
+os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
+os.makedirs(settings.DATA_DIR, exist_ok=True)
+os.makedirs(settings.MAPS_DIR, exist_ok=True)
 
 app = Flask(
     __name__,
@@ -119,7 +120,7 @@ def _setup_logging():
         '%(asctime)s %(levelname)s %(name)s: %(message)s')
     try:
         handler = RotatingFileHandler(
-            LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding='utf-8')
+            settings.LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding='utf-8')
         handler.setFormatter(formatter)
     except OSError as exc:
         print('log: не удалось открыть файл лога:', exc)
@@ -279,7 +280,7 @@ def _cleanup_stale_mei(roots=None, current=None, min_age_sec: float = 600.0,
     current_real = os.path.normcase(os.path.realpath(current)) if current else None
 
     if roots is None:
-        roots = [BASE_DIR, os.getcwd()]
+        roots = [settings.BASE_DIR, os.getcwd()]
         if current:
             roots.append(os.path.dirname(os.path.abspath(current)))
 

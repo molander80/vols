@@ -13,6 +13,7 @@ import zipfile
 import simplekml
 
 from services import *
+import settings
 
 bp = Blueprint('kmz', __name__)
 
@@ -37,7 +38,7 @@ def upload() -> Any:
         parts = [p for p in rel.split('/') if p]
         folder = '/'.join(parts[1:-1]) if len(parts) > 1 else ''
         safe = fname.replace('/', '_').replace('\\', '_')
-        tmp = os.path.join(UPLOAD_DIR, f'{_routes.new_id()}_{safe}')
+        tmp = os.path.join(settings.UPLOAD_DIR, f'{_routes.new_id()}_{safe}')
         f.save(tmp)
 
         parsed = parse_route_file(tmp, ext)
@@ -320,7 +321,7 @@ def export_tree() -> Any:
     data = request.get_json(silent=True) or {}
     only_visible = bool(data.get('only_visible'))
 
-    tree_root = os.path.join(UPLOAD_DIR, 'tree')
+    tree_root = os.path.join(settings.UPLOAD_DIR, 'tree')
     if os.path.exists(tree_root):
         try:
             shutil.rmtree(tree_root)

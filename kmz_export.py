@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 import simplekml
 
-from storage import *
+import settings
 from validators import *
 
 def _strip_ns(tag: str) -> str:
@@ -65,9 +65,9 @@ def parse_route_file(path: str, ext: str):
         try:
             with zipfile.ZipFile(path) as z:
                 infos = z.infolist()
-                if len(infos) > KMZ_MAX_ENTRIES:
+                if len(infos) > settings.KMZ_MAX_ENTRIES:
                     print(f'kmz: {os.path.basename(path)}: '
-                          f'{len(infos)} записей, лимит {KMZ_MAX_ENTRIES}')
+                          f'{len(infos)} записей, лимит {settings.KMZ_MAX_ENTRIES}')
                     return []
 
                 total = 0
@@ -75,23 +75,23 @@ def parse_route_file(path: str, ext: str):
                     name = info.filename
                     if not name.lower().endswith('.kml'):
                         continue
-                    if info.file_size > KMZ_MAX_KML_BYTES:
+                    if info.file_size > settings.KMZ_MAX_KML_BYTES:
                         print(f'kmz: {name}: распакованный размер '
-                              f'{info.file_size} больше лимита {KMZ_MAX_KML_BYTES}')
+                              f'{info.file_size} больше лимита {settings.KMZ_MAX_KML_BYTES}')
                         return []
                     total += info.file_size
-                    if total > KMZ_MAX_TOTAL_BYTES:
+                    if total > settings.KMZ_MAX_TOTAL_BYTES:
                         print(f'kmz: суммарный размер KML больше лимита '
-                              f'{KMZ_MAX_TOTAL_BYTES}')
+                              f'{settings.KMZ_MAX_TOTAL_BYTES}')
                         return []
                     # read на один байт больше лимита: если размер в заголовке
                     # архива подделан, фактическая распаковка всё равно упрётся
                     # в лимит.
                     with z.open(info) as member:
-                        data = member.read(KMZ_MAX_KML_BYTES + 1)
-                    if len(data) > KMZ_MAX_KML_BYTES:
+                        data = member.read(settings.KMZ_MAX_KML_BYTES + 1)
+                    if len(data) > settings.KMZ_MAX_KML_BYTES:
                         print(f'kmz: {name}: распаковка превысила лимит '
-                              f'{KMZ_MAX_KML_BYTES}')
+                              f'{settings.KMZ_MAX_KML_BYTES}')
                         return []
                     return _parse_kml_bytes(data)
         except (zipfile.BadZipFile, OSError, RuntimeError) as e:
@@ -101,13 +101,13 @@ def parse_route_file(path: str, ext: str):
 
     try:
         with open(path, 'rb') as f:
-            data = f.read(KMZ_MAX_KML_BYTES + 1)
+            data = f.read(settings.KMZ_MAX_KML_BYTES + 1)
     except OSError as e:
         print('kml: не удалось прочитать файл:', e)
         return []
-    if len(data) > KMZ_MAX_KML_BYTES:
+    if len(data) > settings.KMZ_MAX_KML_BYTES:
         print(f'kml: {os.path.basename(path)}: размер больше лимита '
-              f'{KMZ_MAX_KML_BYTES}')
+              f'{settings.KMZ_MAX_KML_BYTES}')
         return []
     return _parse_kml_bytes(data)
 

@@ -8,7 +8,9 @@ import re
 import types
 from datetime import datetime
 
-from storage import *
+import settings
+from routes_store import _routes
+from gpon_store import _gpon
 from validators import *
 from gpon_status import *
 
@@ -133,8 +135,8 @@ def _build_xlsx_report() -> io.BytesIO:
     generated = datetime.now().strftime('%d.%m.%Y %H:%M')
     summary = [
         ('Сформирован', generated),
-        ('Версия приложения', APP_VERSION),
-        ('Схема данных', SCHEMA_VERSION),
+        ('Версия приложения', settings.APP_VERSION),
+        ('Схема данных', settings.SCHEMA_VERSION),
         ('Маршрутов', len(data['routes'])),
         ('Видимых маршрутов', data['visible_routes']),
         ('Суммарная длина, км', round(data['total_length_m'] / 1000, 2)),
@@ -291,8 +293,8 @@ def _build_pdf_report() -> io.BytesIO:
     story = [
         Paragraph('VOLS — отчёт', title),
         Paragraph(
-            f'Сформирован {generated} · версия {APP_VERSION} · '
-            f'схема данных {SCHEMA_VERSION}', subtitle),
+            f'Сформирован {generated} · версия {settings.APP_VERSION} · '
+            f'схема данных {settings.SCHEMA_VERSION}', subtitle),
     ]
 
     summary_rows = [

@@ -9,6 +9,7 @@ import json
 import os
 
 from services import *
+import settings
 from blueprints.common import _json_upload_payload, _replace_state_file
 
 bp = Blueprint('gpon', __name__)
@@ -72,9 +73,9 @@ def gpon_state_delete() -> Any:
 
 @bp.route('/gpon/state/export', methods=['GET'])
 def gpon_state_export() -> Any:
-    if not os.path.exists(GPON_FILE):
+    if not os.path.exists(settings.GPON_FILE):
         return jsonify({'geo': {}, 'onus': [], 'geoFiles': [], 'vgFile': None})
-    return send_file(GPON_FILE, mimetype='application/json',
+    return send_file(settings.GPON_FILE, mimetype='application/json',
                      as_attachment=True, download_name='gpon_state.json')
 
 @bp.route('/gpon/state/import', methods=['POST'])
@@ -87,7 +88,7 @@ def gpon_state_import() -> Any:
     if problem:
         return jsonify({'error': problem}), 400
 
-    error = _replace_state_file(GPON_FILE, payload, _gpon.saver.cancel, _gpon.load)
+    error = _replace_state_file(settings.GPON_FILE, payload, _gpon.saver.cancel, _gpon.load)
     if error:
         return error
 
