@@ -42,8 +42,12 @@ console.log('4) фильтр GPON в PDF карты');
 check('ветка маршрута', src.includes('knownBranches'));
 check('расстояние до линии', src.includes('mapPdfDistanceToRoutes'));
 check('выбор масштаба карты', html.includes('id="mapPdfZoom"'));
+console.log('5) выделение рамкой');
+check('панель выделения', html.includes('id="mapSelectionBar"'));
+check('кнопка PDF выделенных', html.includes('id="mapSelectionPdf"'));
+check('снятие выделения', src.includes('kmzSelectionClear'));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 16 проверок');
+console.log('\nOK: 19 проверок');

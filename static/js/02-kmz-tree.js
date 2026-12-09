@@ -4,6 +4,108 @@
    KMZ — LAYERS
    ========================================================================== */
 const _simplifiedCache = new WeakMap();
+const kmzSelectionLayer = L.layerGroup().addTo(map);
+
+/* Выделение нескольких маршрутов рамкой (Ctrl + перетаскивание). */
+function kmzSegmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy){
+  const orient = (px, py, qx, qy, rx, ry) =>
+    (qx - px) * (ry - py) - (qy - py) * (rx - px);
+  const o1 = orient(ax, ay, bx, by, cx, cy);
+  const o2 = orient(ax, ay, bx, by, dx, dy);
+  const o3 = orient(cx, cy, dx, dy, ax, ay);
+  const o4 = orient(cx, cy, dx, dy, bx, by);
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+      ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true;
+  const on = (px, py, qx, qy, rx, ry) =>
+    rx >= Math.min(px, qx) && rx <= Math.max(px, qx) &&
+    ry >= Math.min(py, qy) && ry <= Math.max(py, qy);
+  return (o1 === 0 && on(ax, ay, bx, by, cx, cy)) ||
+         (o2 === 0 && on(ax, ay, bx, by, dx, dy)) ||
+         (o3 === 0 && on(cx, cy, dx, dy, ax, ay)) ||
+         (o4 === 0 && on(cx, cy, dx, dy, bx, by));
+}
+
+function kmzRouteIntersectsRect(route, south, west, north, east){
+  const segs = route.segments || [];
+  const inside = (lat, lon) =>
+    lat >= south && lat <= north && lon >= west && lon <= east;
+  const edges = [
+    [west, south, east, south],
+    [east, south, east, north],
+    [east, north, west, north],
+    [west, north, west, south],
+  ];
+  for (const seg of segs){
+    for (const p of seg) if (inside(p[0], p[1])) return true;
+    for (let i = 0; i + 1 < seg.length; i++){
+      const a = seg[i], b = seg[i + 1];
+      for (const e of edges){
+        if (kmzSegmentsIntersect(
+          a[1], a[0], b[1], b[0], e[0], e[1], e[2], e[3])) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function kmzRouteIdsInBounds(bounds){
+  const south = bounds.getSouth();
+  const west = bounds.getWest();
+  const north = bounds.getNorth();
+  const east = bounds.getEast();
+  return K.routes
+    .filter(r => kmzRouteIntersectsRect(r, south, west, north, east))
+    .map(r => r.id);
+}
+
+function kmzSelectRoutesInBounds(bounds, add = true){
+  const ids = kmzRouteIdsInBounds(bounds);
+  if (add){
+    for (const id of ids) K.mergeMarked.add(id);
+  } else {
+    K.mergeMarked = new Set(ids);
+  }
+  if (!ids.length){
+    notify('В рамке нет маршрутов');
+    return ids;
+  }
+  kmzRenderTree();
+  toast(`Выбрано веток: ${K.mergeMarked.size}`, 'success');
+  return ids;
+}
+
+function kmzSelectionClear(){
+  K.mergeMarked.clear();
+  kmzRenderTree();
+}
+
+function kmzSelectionUpdate(){
+  const known = new Set(K.routes.map(r => r.id));
+  for (const id of [...K.mergeMarked]){
+    if (!known.has(id)) K.mergeMarked.delete(id);
+  }
+
+  kmzSelectionLayer.clearLayers();
+  for (const r of K.routes){
+    if (!K.mergeMarked.has(r.id)) continue;
+    for (const seg of r.segments || []){
+      if (!seg || seg.length < 2) continue;
+      const latlngs = seg.map(p => [p[0], p[1]]);
+      L.polyline(latlngs, {
+        color: '#ffffff', weight: 11, opacity: 0.85, interactive: false,
+      }).addTo(kmzSelectionLayer);
+      L.polyline(latlngs, {
+        color: '#f59e0b', weight: 7, opacity: 0.95, dashArray: '10 7',
+        interactive: false,
+      }).addTo(kmzSelectionLayer);
+    }
+  }
+
+  const bar = $('mapSelectionBar');
+  const count = K.mergeMarked.size;
+  if ($('mapSelectionCount')) $('mapSelectionCount').textContent = `Выбрано: ${count}`;
+  if (bar) bar.classList.toggle('hidden', count === 0);
+}
 
 function kmzStringToColor(str){
   let h = 0;
@@ -253,6 +355,7 @@ function kmzRenderTree(){
   c.innerHTML = '';
   kmzRenderNode(kmzBuildTree(), c, [], true);
   renderClosureTree();
+  kmzSelectionUpdate();
 
   if (K.linked?.type === 'route' && !__kmzCollapseGuard){
     kmzCollapseExceptRoute(K.linked.id);
@@ -466,6 +569,7 @@ function kmzBuildRouteRow(r){
     else K.mergeMarked.add(r.id);
     li.classList.toggle('merge-marked', !wasMarked);
     actions.querySelector('[data-act="merge"]').textContent = wasMarked ? '◻' : '☑';
+    kmzSelectionUpdate();
   };
   actions.querySelector('[data-act="delete"]').onclick = async () => {
     if (!await uiConfirm(`Удалить "${r.name}"?`, {
@@ -586,6 +690,46 @@ function kmzSetFolderVisible(node, visible){
 }
 
 
+/* Ctrl + перетаскивание по карте — рамка выделения маршрутов. */
+(function initKmzBoxSelect(){
+  const el = map.getContainer();
+  let active = false;
+
+  el.addEventListener('mousedown', ev => {
+    if (!ev.ctrlKey || ev.button !== 0 || active) return;
+    if (K.draw || K.editGeom || K.closureMode || K.closureEdit) return;
+    if (ev.target.closest?.('.leaflet-control, .leaflet-popup, button, a')) return;
+
+    ev.preventDefault();
+    ev.stopPropagation();
+    active = true;
+    const dragging = map.dragging.enabled();
+    map.dragging.disable();
+    el.style.userSelect = 'none';
+
+    const start = map.mouseEventToLatLng(ev);
+    const rect = L.rectangle(L.latLngBounds(start, start), {
+      color: '#f59e0b', weight: 2, opacity: 0.95, fill: true,
+      fillOpacity: 0.10, dashArray: '6 4', interactive: false,
+    }).addTo(map);
+
+    const move = e => {
+      rect.setBounds(L.latLngBounds(start, map.mouseEventToLatLng(e)));
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      el.style.userSelect = '';
+      if (dragging) map.dragging.enable();
+      const bounds = rect.getBounds();
+      map.removeLayer(rect);
+      active = false;
+      kmzSelectRoutesInBounds(bounds, true);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  }, true);
+})();
 /* ==========================================================================
    KMZ — API HELPERS + LOADING
    ========================================================================== */

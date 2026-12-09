@@ -1066,6 +1066,11 @@ $('mapPdfBuild').onclick = mapPdfBuild;
 $('mapPdfModal').addEventListener('click', e => {
   if (e.target === $('mapPdfModal')) mapPdfClose();
 });
+
+$('mapSelectionPdf').onclick = () => {
+  if (K.mergeMarked.size) mapPdfOpen([...K.mergeMarked]);
+};
+$('mapSelectionClear').onclick = () => kmzSelectionClear();
 /* ==========================================================================
    ОТЧЁТЫ — Excel и PDF
    ========================================================================== */
