@@ -3462,16 +3462,13 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list):
     if include_list and onus:
         story.append(PageBreak())
         story.append(Paragraph('GPON в кадре', h2))
-        rows = [['Адрес', 'Логин', 'Ветка', 'Статус']]
+        rows = [['Адрес', 'Ветка']]
         for o in onus[:1000]:
             rows.append([
                 Paragraph(xml_escape(o['address']), small),
-                Paragraph(xml_escape(o['login']), small),
                 Paragraph(xml_escape(o['branch']), small),
-                REPORT_STATUS_LABELS[_gpon_status_key(o['status'])],
             ])
-        t = Table(rows, colWidths=[110 * mm, 55 * mm, 60 * mm, 28 * mm],
-                  repeatRows=1)
+        t = Table(rows, colWidths=[165 * mm, 95 * mm], repeatRows=1)
         t.setStyle(TableStyle([
             ('FONTNAME', (0, 0), (-1, -1), font),
             ('FONTNAME', (0, 0), (-1, 0), font_bold),
