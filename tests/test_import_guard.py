@@ -55,11 +55,13 @@ def read(path):
         return f.read()
 
 
-print('1) реальные файлы состояния проходят валидацию')
-with open(os.path.join(ROOT, 'data', 'state.json'), encoding='utf-8') as f:
-    check('routes state valid', server._validate_routes_state(json.load(f)) is None)
-with open(os.path.join(ROOT, 'data', 'gpon_state.json'), encoding='utf-8') as f:
-    check('gpon state valid', server._validate_gpon_state(json.load(f)) is None)
+print('1) валидаторы состояния')
+check('routes state valid',
+      server._validate_routes_state(
+          {'routes': [], 'next_id': 1, 'customFolders': []}) is None)
+check('gpon state valid',
+      server._validate_gpon_state(
+          {'geo': {}, 'onus': [], 'geoFiles': [], 'vgFile': None}) is None)
 
 print('2) мусор вместо JSON не портит файл')
 write(server.STATE_FILE, '{"routes": [], "next_id": 1, "customFolders": []}')

@@ -3,17 +3,63 @@
 Запуск из корня проекта:
     python tests/test_http.py
 
-Реальные data/*.json только читаются, ничего не пишется.
+Работает на временном состоянии и не трогает реальные data/*.json.
 """
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import app  # noqa: E402
+
+TMP = tempfile.mkdtemp(prefix='vols-http-')
+atexit.register(shutil.rmtree, TMP, True)
+
+app.STATE_FILE = os.path.join(TMP, 'state.json')
+app.GPON_FILE = os.path.join(TMP, 'gpon_state.json')
+app._routes.saver.path = app.STATE_FILE
+app._routes.saver.cancel()
+if hasattr(app._gpon, 'saver'):
+    app._gpon.saver.path = app.GPON_FILE
+    app._gpon.saver.cancel()
+
+with app._routes._lock:
+    app._routes.routes.clear()
+    app._routes.closures.clear()
+    app._routes.trash = []
+    app._routes.custom_folders.clear()
+    app._routes._next_id = 1
+
+# Синтетические данные: тесту нужны большие JSON-ответы, а не реальные адреса.
+for i in range(600):
+    rid = i + 1
+    app._routes.routes[rid] = {
+        'id': rid,
+        'name': f'Маршрут {i}',
+        'branch': f'bdcom/GPON0/{i % 20}',
+        'folder': f'Папка {i % 15}',
+        'visible': True,
+        'segments': [[[45.0 + i * 0.0001, 38.0], [45.001 + i * 0.0001, 38.001]]],
+    }
+app._routes._next_id = 601
+
+app._gpon.onus = [
+    {
+        'id': str(i),
+        'address': ('Россия, край Краснодарский, р-н Славянский, '
+                    f'г Славянск-на-Кубани, ул Тестовая, дом {i}, 353560'),
+        'login': f'bdcom/3537/0/GPON0/{i % 40}/1',
+        'status': 'Активна' if i % 10 else 'Отключена',
+        'branch': f'bdcom/GPON0/{i % 40}',
+    }
+    for i in range(3000)
+]
 
 client = app.app.test_client()
 failures = []
@@ -90,6 +136,10 @@ check('HTML подключает модули',
 r = client.get('/static/leaflet/leaflet.js')
 check('вендорная статика в кэше', 'max-age=2592000' in (r.headers.get('Cache-Control') or ''),
       r.headers.get('Cache-Control'))
+
+app._routes.saver.cancel()
+if hasattr(app._gpon, 'saver'):
+    app._gpon.saver.cancel()
 
 print()
 if failures:

@@ -95,7 +95,7 @@ r = client.post('/reports/map.pdf', json={
     'include_list': True,
     'onus': onus,
     'base': {'kind': 'none'},
-    'title': 'PDF участка: Участок оптики',
+    'title': 'PDF участка: <Тест> & "кавычки"',
 })
 check('200', r.status_code == 200, r.status_code)
 check('MIME', 'application/pdf' in (r.content_type or ''), r.content_type)

@@ -94,6 +94,11 @@ server._routes.load()
 check('схема подставлена при загрузке',
       server._routes._payload().get('schemaVersion') == server.SCHEMA_VERSION)
 
+print('5б) защита Excel от формул')
+check('= экранируется', server._xlsx_safe('=SUM(A1)') == "'=SUM(A1)")
+check('+ экранируется', server._xlsx_safe('+1') == "'+1")
+check('обычный текст не меняется', server._xlsx_safe('Дом 1') == 'Дом 1')
+
 print('6) blueprints')
 check('семь blueprints',
       sorted(server.app.blueprints) == ['closures', 'gpon', 'kmz', 'maps', 'pages', 'reports', 'state'],

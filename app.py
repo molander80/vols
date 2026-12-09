@@ -2743,6 +2743,13 @@ def _report_data() -> dict[str, Any]:
     }
 
 
+def _xlsx_safe(value: Any) -> Any:
+    """Не даёт пользовательским строкам стать формулами в Excel."""
+    if isinstance(value, str) and value[:1] in ('=', '+', '-', '@'):
+        return "'" + value
+    return value
+
+
 def _xlsx_sheet(ws, headers, rows, widths):
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -2754,7 +2761,7 @@ def _xlsx_sheet(ws, headers, rows, widths):
         cell.fill = fill
         cell.alignment = Alignment(horizontal='center', vertical='center')
     for row in rows:
-        ws.append(row)
+        ws.append([_xlsx_safe(value) for value in row])
     ws.freeze_panes = 'A2'
     if ws.max_row >= 1:
         ws.auto_filter.ref = ws.dimensions
@@ -3428,7 +3435,7 @@ def _build_map_pdf(bbox, routes, closures, onus, base, title, include_list, zoom
         'small', fontName=font, fontSize=7, leading=9)
 
     story = [
-        Paragraph(title, title_style),
+        Paragraph(xml_escape(title), title_style),
         Paragraph(
             f'{generated} · маршрутов: {len(routes)} · муфт: {len(closures)} · '
             f'GPON: {len(onus)} · масштаб: z{meta["zoom"]}', sub),
