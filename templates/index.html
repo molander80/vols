@@ -371,7 +371,14 @@ button,input,select{font:inherit;color:inherit}
   display:flex;align-items:center;justify-content:center;padding:20px}
 .modal-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
   box-shadow:var(--shadow);width:min(540px,100%);max-height:80vh;overflow:auto;padding:14px}
-.modal-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.confirm-card{width:min(440px,100%)}
+.prompt-card{width:min(460px,100%)}
+.prompt-label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.prompt-input{width:100%;box-sizing:border-box;background:var(--panel);
+  border:1px solid var(--line);color:var(--text);border-radius:8px;
+  padding:9px 10px;font-size:14px;outline:none}
+.prompt-input:focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(56,189,248,.25)}
+.prompt-error{color:#ef4444;font-size:12px;margin-top:6px}.modal-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .modal-head b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px}
 .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
@@ -588,6 +595,24 @@ button,input,select{font:inherit;color:inherit}
       <div id="editHint" class="hidden"></div>
       <div id="mapMenu" class="map-menu hidden"></div>
 
+      <div id="promptModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="promptTitle">
+        <div class="modal-card prompt-card">
+          <div class="modal-head">
+            <b id="promptTitle">Ввод</b>
+            <button class="modal-x" id="promptClose" title="Закрыть">✕</button>
+          </div>
+          <div class="info-body">
+            <label class="prompt-label" id="promptLabel" for="promptInput">Значение</label>
+            <input id="promptInput" class="prompt-input" type="text"
+                   autocomplete="off" spellcheck="false">
+            <div id="promptError" class="prompt-error hidden" role="alert"></div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn" id="promptCancel">Отмена</button>
+            <button class="btn" id="promptOk">OK</button>
+          </div>
+        </div>
+      </div>
       <div id="confirmModal" class="modal hidden">
         <div class="modal-card confirm-card">
           <div class="modal-head">

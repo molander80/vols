@@ -479,11 +479,15 @@ function makeFolderRow(node, pathStr){
     <button data-act="new-subfolder" title="Подпапка">📁+</button>
     <button data-act="delete-folder" title="Удалить">🗑</button>`;
   actions.querySelector('[data-act="rename-folder"]').onclick = e => { e.stopPropagation(); kmzRenameFolder(pathStr); };
-  actions.querySelector('[data-act="new-subfolder"]').onclick = e => {
+  actions.querySelector('[data-act="new-subfolder"]').onclick = async e => {
     e.stopPropagation();
-    const sub = prompt('Имя подпапки:');
-    if (!sub) return;
-    const full = `${pathStr}/${sub.trim()}`;
+    const sub = await uiPrompt({
+      title: 'Новая подпапка', label: 'Имя подпапки', value: '',
+    });
+    if (sub === null) return;
+    const name = sub.trim();
+    if (!name) return;
+    const full = `${pathStr}/${name}`;
     K.customFolders.add(full);
     kmzFolderAdd(full);
     kmzRenderTree();
@@ -576,10 +580,14 @@ function kmzBuildRouteRow(r){
     kmzGeomAppendBegin(r.id);
   };
   actions.querySelector('[data-act="rename"]').onclick = async () => {
-    const nn = prompt('Новое имя:', r.name);
-    if (!nn) return;
-    r.name = nn;
-    await patchRoute(r.id, { name: nn });
+    const nn = await uiPrompt({
+      title: 'Переименование маршрута', label: 'Новое имя', value: r.name,
+    });
+    if (nn === null) return;
+    const name = nn.trim();
+    if (!name) return;
+    r.name = name;
+    await patchRoute(r.id, { name });
     kmzRenderTree();
   };
   actions.querySelector('[data-act="merge"]').onclick = () => {
@@ -668,10 +676,14 @@ async function kmzMoveFolder(src, dst){
 
 async function kmzRenameFolder(oldPath){
   const cur = oldPath.split('/').pop();
-  const nn = prompt('Новое имя папки:', cur);
-  if (!nn || nn === cur) return;
+  const nn = await uiPrompt({
+    title: 'Переименование папки', label: 'Новое имя папки', value: cur,
+  });
+  if (nn === null) return;
+  const name = nn.trim();
+  if (!name || name === cur) return;
   const parent = oldPath.split('/').slice(0, -1).join('/');
-  const np = parent ? `${parent}/${nn.trim()}` : nn.trim();
+  const np = parent ? `${parent}/${name}` : name;
 
   await kmzFolderMove(oldPath, np);
   await kmzLoadRoutes();

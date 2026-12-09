@@ -47,8 +47,13 @@ check('панель выделения', html.includes('id="mapSelectionBar"'));
 check('кнопка PDF выделенных', html.includes('id="mapSelectionPdf"'));
 check('снятие выделения', src.includes('kmzSelectionClear'));
 check('фильтр GPON по выделенным веткам', src.includes('kmzSelectedBranches'));
+console.log('6) окно ввода');
+check('модальное окно uiPrompt', html.includes('id="promptModal"'));
+check('функция uiPrompt', src.includes('function uiPrompt('));
+const noComments = src.replace(/\/\*[\s\S]*?\*\//g, '');
+check('нет системного prompt()', !/\bprompt\(/.test(noComments));
 if (failed){
   console.error(`\n${failed} проверок не прошли`);
   process.exit(1);
 }
-console.log('\nOK: 20 проверок');
+console.log('\nOK: 23 проверки');

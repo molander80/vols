@@ -199,21 +199,31 @@ function closureMakeFolderRow(node, pathStr){
   actions.querySelector('[data-act="closure-rename-folder"]').onclick = async e => {
     e.stopPropagation();
     const cur = pathStr.split('/').pop();
-    const nn = prompt('Новое имя папки муфт:', cur);
-    if (!nn || !nn.trim() || nn.trim() === cur) return;
+    const nn = await uiPrompt({
+      title: 'Переименование папки муфт',
+      label: 'Новое имя папки',
+      value: cur,
+    });
+    if (nn === null) return;
+    const name = nn.trim();
+    if (!name || name === cur) return;
     const parent = pathStr.split('/').slice(0, -1).join('/');
-    const np = parent ? `${parent}/${nn.trim()}` : nn.trim();
+    const np = parent ? `${parent}/${name}` : name;
     await closureFolderRename(pathStr, np);
   };
 
   actions.querySelector('[data-act="closure-new-subfolder"]').onclick = async e => {
     e.stopPropagation();
-    const sub = prompt('Имя подпапки муфт:');
-    if (!sub || !sub.trim()) return;
+    const sub = await uiPrompt({
+      title: 'Новая подпапка муфт', label: 'Имя подпапки', value: '',
+    });
+    if (sub === null) return;
+    const name = sub.trim();
+    if (!name) return;
     try {
-      await api.post('/closures/folders', { path: `${pathStr}/${sub.trim()}` });
+      await api.post('/closures/folders', { path: `${pathStr}/${name}` });
     } catch (err){ console.warn('closure folder add failed', err); }
-    closureExpandFolder(`${pathStr}/${sub.trim()}`);
+    closureExpandFolder(`${pathStr}/${name}`);
     await closuresLoad();
   };
 
@@ -297,9 +307,13 @@ function kmzBuildClosureRow(c){
 
   actions.querySelector('[data-act="rename"]').onclick = async e => {
     e.stopPropagation();
-    const nn = prompt('Название муфты:', c.name);
-    if (!nn || !nn.trim()) return;
-    c.name = nn.trim();
+    const nn = await uiPrompt({
+      title: 'Переименование муфты', label: 'Название муфты', value: c.name,
+    });
+    if (nn === null) return;
+    const name = nn.trim();
+    if (!name) return;
+    c.name = name;
     try {
       await api.patch(`/closures/${c.id}`, { name: c.name });
     } catch (err){ console.warn('closure rename failed', err); }
@@ -394,9 +408,13 @@ function closuresAddMarker(c){
       if (!btn) return;
       ev.stopPropagation();
       if (btn.dataset.act === 'rename'){
-        const nn = prompt('Название муфты:', c.name);
-        if (!nn || !nn.trim()) return;
-        c.name = nn.trim();
+        const nn = await uiPrompt({
+          title: 'Переименование муфты', label: 'Название муфты', value: c.name,
+        });
+        if (nn === null) return;
+        const name = nn.trim();
+        if (!name) return;
+        c.name = name;
         try {
           await api.patch(`/closures/${c.id}`, { name: c.name });
         } catch (e){ console.warn('closure rename failed', e); }
@@ -478,7 +496,9 @@ function closureEditToggle(on){
 
 async function closureAddAt(latlng){
   const def = `Муфта ${K.closures.length + 1}`;
-  const name = prompt('Название муфты:', def);
+  const name = await uiPrompt({
+    title: 'Новая муфта', label: 'Название муфты', value: def,
+  });
   if (name === null) return;
 
   let data;

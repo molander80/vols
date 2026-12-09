@@ -127,7 +127,11 @@ async function kmzDrawSave(){
     kmzDrawHint('Нужен хотя бы один отрезок');
     return;
   }
-  const name = prompt('Название маршрута:', 'Новый маршрут');
+  const name = await uiPrompt({
+    title: 'Сохранение маршрута',
+    label: 'Название маршрута',
+    value: 'Новый маршрут',
+  });
   if (name === null) return;
   const segments = K.draw.segments.map(seg => seg.map(p => [p[0], p[1]]));
   const route = await createRoute({ name: (name || '').trim() || 'Новый маршрут', segments });

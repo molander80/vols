@@ -181,7 +181,11 @@ $('btnMerge').onclick = async () => {
     return;
   }
   const first = K.routes.find(r => r.id === ids[0]);
-  const name = prompt('Название объединённого маршрута:', first ? first.name : 'Объединённый маршрут');
+  const name = await uiPrompt({
+    title: 'Объединение маршрутов',
+    label: 'Название объединённого маршрута',
+    value: first ? first.name : 'Объединённый маршрут',
+  });
   if (name === null) return;
 
   try {
@@ -198,7 +202,12 @@ $('btnMerge').onclick = async () => {
 async function moveRoutesToFolder(){
   let ids = [...K.mergeMarked];
   if (!ids.length){
-    const needle = prompt('Перенести маршруты, в имени которых есть:', 'Муфта');
+    const needle = await uiPrompt({
+      title: 'Перенос маршрутов',
+      label: 'В имени которых есть',
+      value: 'Муфта',
+      placeholder: 'Например: Муфта',
+    });
     if (needle === null) return;
     const q = needle.trim().toLowerCase();
     if (!q) return;
@@ -209,7 +218,11 @@ async function moveRoutesToFolder(){
     }
   }
 
-  const folder = prompt(`Перенести ${ids.length} маршрут(ов) в папку:`, 'Муфта');
+  const folder = await uiPrompt({
+    title: 'Перенос маршрутов',
+    label: `Куда перенести ${ids.length} маршрут(ов)`,
+    value: 'Муфта',
+  });
   if (folder === null) return;
   const clean = folder.trim().replace(/^\/+|\/+$/g, '');
   if (!clean) return;
@@ -240,7 +253,11 @@ $('btnMoveToFolder').onclick = async () => {
 $('btnRenameMask').onclick = async () => {
   let ids = [...K.mergeMarked];
   if (!ids.length){
-    const needle = prompt('Переименовать маршруты, в имени которых есть:', 'Измерение круга');
+    const needle = await uiPrompt({
+      title: 'Массовое переименование',
+      label: 'В имени которых есть',
+      value: 'Измерение круга',
+    });
     if (needle === null) return;
     const q = needle.trim().toLowerCase();
     if (!q) return;
@@ -251,7 +268,11 @@ $('btnRenameMask').onclick = async () => {
     }
   }
 
-  const tpl = prompt('Новое имя (символ # заменится на номер по порядку):', 'Муфта #');
+  const tpl = await uiPrompt({
+    title: 'Массовое переименование',
+    label: 'Новое имя (# заменится на номер по порядку)',
+    value: 'Муфта #',
+  });
   if (tpl === null) return;
   const template = tpl.trim();
   if (!template) return;
@@ -278,9 +299,13 @@ $('btnUploadFolder').onclick = () => $('folderInput').click();
 $('fileInput').onchange = e => kmzUpload([...e.target.files]);
 $('folderInput').onchange = e => kmzUpload([...e.target.files]);
 
-$('btnNewFolder').onclick = () => {
-  const n = prompt('Название новой папки (можно / для вложенности):');
-  if (!n) return;
+$('btnNewFolder').onclick = async () => {
+  const n = await uiPrompt({
+    title: 'Новая папка',
+    label: 'Название (можно / для вложенности)',
+    value: '',
+  });
+  if (n === null) return;
   const clean = n.trim().replace(/^\/+|\/+$/g, '');
   if (!clean) return;
   K.customFolders.add(clean);
@@ -1189,6 +1214,142 @@ document.addEventListener('keydown', e => {
   }
 });
 
+/* --------------------------------------------------------------------------
+   Единое окно ввода вместо системного prompt()
+   uiPrompt({title,label,value,placeholder,validate}) -> Promise<string|null>
+   -------------------------------------------------------------------------- */
+let __promptResolve = null;
+let __promptValidate = null;
+let __promptFocus = null;
+
+function promptDefaultValidate(value){
+  const text = String(value == null ? '' : value).trim();
+  if (!text) return 'Имя не может быть пустым';
+  if (text.length > 200) return 'Слишком длинное имя (до 200 символов)';
+  if (/[\u0000-\u001f]/.test(text)) return 'Имя содержит недопустимые символы';
+  return null;
+}
+
+function promptShowError(message){
+  const box = $('promptError');
+  if (!box) return;
+  box.textContent = message;
+  box.classList.remove('hidden');
+  $('promptInput')?.focus();
+}
+
+function promptClearError(){
+  const box = $('promptError');
+  if (!box) return;
+  box.textContent = '';
+  box.classList.add('hidden');
+}
+
+function uiPrompt(opts = {}){
+  return new Promise(resolve => {
+    if (__promptResolve){
+      const previous = __promptResolve;
+      __promptResolve = null;
+      previous(null);
+    }
+    __promptResolve = resolve;
+    __promptValidate = typeof opts.validate === 'function'
+      ? opts.validate
+      : promptDefaultValidate;
+    __promptFocus = document.activeElement;
+
+    $('promptTitle').textContent = opts.title || 'Ввод';
+    const label = $('promptLabel');
+    label.textContent = opts.label || '';
+    label.classList.toggle('hidden', !opts.label);
+    const input = $('promptInput');
+    input.value = opts.value == null ? '' : String(opts.value);
+    input.placeholder = opts.placeholder || '';
+    $('promptOk').textContent = opts.ok || 'OK';
+    $('promptCancel').textContent = opts.cancel || 'Отмена';
+    promptClearError();
+    $('promptModal').classList.remove('hidden');
+
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+  });
+}
+
+function promptClose(value){
+  const resolve = __promptResolve;
+  __promptResolve = null;
+  __promptValidate = null;
+  $('promptModal').classList.add('hidden');
+  promptClearError();
+  if (resolve) resolve(value);
+
+  const previous = __promptFocus;
+  __promptFocus = null;
+  if (previous && previous.isConnected){
+    requestAnimationFrame(() => previous.focus());
+  }
+}
+
+function promptSubmit(){
+  if (!__promptResolve) return;
+  const input = $('promptInput');
+  const problem = __promptValidate ? __promptValidate(input.value) : null;
+  if (problem){
+    promptShowError(typeof problem === 'string' ? problem : 'Некорректное значение');
+    return;
+  }
+  promptClose(input.value);
+}
+
+$('promptOk').onclick = () => promptSubmit();
+$('promptCancel').onclick = () => promptClose(null);
+$('promptClose').onclick = () => promptClose(null);
+$('promptModal').addEventListener('click', e => {
+  if (e.target === $('promptModal')) promptClose(null);
+});
+$('promptInput').addEventListener('input', promptClearError);
+$('promptInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){
+    e.preventDefault();
+    promptSubmit();
+  }
+});
+
+document.addEventListener('keydown', e => {
+  const modal = $('promptModal');
+  if (!modal || modal.classList.contains('hidden')) return;
+
+  if (e.key === 'Escape'){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    promptClose(null);
+    return;
+  }
+  if (e.key === 'Enter'){
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (document.activeElement === $('promptCancel') ||
+        document.activeElement === $('promptClose')){
+      promptClose(null);
+    } else {
+      promptSubmit();
+    }
+    return;
+  }
+  if (e.key === 'Tab'){
+    const focusables = [$('promptClose'), $('promptInput'), $('promptCancel'), $('promptOk')]
+      .filter(Boolean);
+    const index = focusables.indexOf(document.activeElement);
+    const next = e.shiftKey
+      ? (index <= 0 ? focusables.length - 1 : index - 1)
+      : (index + 1) % focusables.length;
+    e.preventDefault();
+    focusables[next].focus();
+  }
+}, true);
+
 /* ==========================================================================
    UI — меню редактирования, сворачивание панели, вкладки
    ========================================================================== */
@@ -1272,8 +1433,13 @@ $('btnClosureBulkDelete').onclick = async () => {
 $('btnClosureBulkRename').onclick = async () => {
   const ids = [...K.closureMarked];
   if (!ids.length) return;
-  const tpl = prompt('Новое имя (# — номер по порядку):', 'Муфта #');
-  if (!tpl || !tpl.trim()) return;
+  const tpl = await uiPrompt({
+    title: 'Массовое переименование муфт',
+    label: 'Новое имя (# — номер по порядку)',
+    value: 'Муфта #',
+  });
+  if (tpl === null) return;
+  if (!tpl.trim()) return;
 
   const ordered = ids
     .map(id => K.closures.find(c => c.id === id))
@@ -1304,7 +1470,12 @@ async function moveClosuresToFolder(){
 
   let ids = [...K.closureMarked];
   if (!ids.length){
-    const needle = prompt('Перенести муфты, в имени которых есть (например, bdcom-sla2/GPON0/3):', '');
+    const needle = await uiPrompt({
+      title: 'Перенос муфт',
+      label: 'В имени которых есть',
+      value: '',
+      placeholder: 'Например: bdcom-sla2/GPON0/3',
+    });
     if (needle === null) return;
     const q = needle.trim().toLowerCase();
     if (!q) return;
@@ -1317,8 +1488,12 @@ async function moveClosuresToFolder(){
     ids = matches.map(c => c.id);
   }
 
-  const folder = prompt(
-    `Перенести ${ids.length} муфт(ы) в папку (например, Муфты/bdcom-sla2/3):`, '');
+  const folder = await uiPrompt({
+    title: 'Перенос муфт',
+    label: `Куда перенести ${ids.length} муфт(ы)`,
+    value: '',
+    placeholder: 'Например: Муфты/bdcom-sla2/3',
+  });
   if (folder === null) return;
   const target = folder.trim().replace(/^\/+|\/+$/g, '');
   if (!target) return;
